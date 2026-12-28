@@ -349,6 +349,9 @@ class AngledBumper {
       parcel.vy -= (1 + this.restitution) * vn * ny;
       this.hitFlash = 1;
       spawnBounceRipple(closestX, closestY);
+      if (Math.abs(vn) > 60) {
+        spawnSplash(closestX, closestY, 6);
+      }
       return true;
     }
     return false;
@@ -710,6 +713,15 @@ class WaterParcel {
     this.x += this.vx * deltaTime;
     this.y += this.vy * deltaTime;
 
+    // Clamp maximum speed to keep trajectories smooth and prevent tunneling
+    const maxSpeed = 520;
+    const speed = Math.hypot(this.vx, this.vy);
+    if (speed > maxSpeed) {
+      const s = maxSpeed / speed;
+      this.vx *= s;
+      this.vy *= s;
+    }
+
     // Reset flag; will be set again by any screw interacting on the next frame
     this.inScrew = false;
 
@@ -896,6 +908,10 @@ function resolveCircleVsAABB(parcel, box, restitution = 0.38) {
     parcel.vx -= (1 + bounce) * vn * nx;
     parcel.vy -= (1 + bounce) * vn * ny;
 
+    if (Math.abs(vn) > 95) {
+      spawnSplash(closestX, closestY, 5);
+    }
+
     // Gentle tangential damping when resting on horizontal surfaces
     if (Math.abs(ny) > 0.7) {
       parcel.vx *= 0.94;
@@ -903,6 +919,40 @@ function resolveCircleVsAABB(parcel, box, restitution = 0.38) {
   }
 
   return true;
+}
+
+/**
+ * Guides a water parcel gently along nearby connected water channels so it follows
+ * the grain elevator's pipe network toward upper platforms and cisterns.
+ * @param {WaterParcel} parcel
+ * @param {number} deltaTime
+ */
+function guideParcelAlongChannels(parcel, deltaTime) {
+  for (let i = 0; i < WORLD.channels.length; i += 1) {
+    const c = WORLD.channels[i];
+    if (!c.hasWater) {
+      continue;
+    }
+    const dx = c.x2 - c.x1;
+    const dy = c.y2 - c.y1;
+    const lenSq = dx * dx + dy * dy || 1;
+    const len = Math.sqrt(lenSq);
+    const t = ((parcel.x - c.x1) * dx + (parcel.y - c.y1) * dy) / lenSq;
+    if (t < 0 || t > 1) {
+      continue;
+    }
+    const cx = c.x1 + t * dx;
+    const cy = c.y1 + t * dy;
+    const dist = Math.hypot(parcel.x - cx, parcel.y - cy);
+    if (dist <= c.thickness * 0.9 + parcel.radius) {
+      const ux = dx / len;
+      const uy = dy / len;
+      // Gentle flow boost along the channel direction
+      parcel.vx += ux * 110 * deltaTime;
+      parcel.vy += uy * 110 * deltaTime;
+      break;
+    }
+  }
 }
 
 const state = {
@@ -922,6 +972,7 @@ const state = {
   screws: [],
   bumpers: [],
   bounceRipples: [],
+  splashes: [],
   selectedScrew: null,
   hoveredScrew: null,
   isDraggingScrew: false,
@@ -938,6 +989,30 @@ const state = {
  */
 function spawnBounceRipple(x, y) {
   state.bounceRipples.push({ x, y, radius: 4, life: 1 });
+}
+
+/**
+ * Spawns small blue water splash droplets at an impact or discharge point.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} [count=5]
+ */
+function spawnSplash(x, y, count = 5) {
+  if (state.splashes.length > 90) {
+    return;
+  }
+  for (let i = 0; i < count; i += 1) {
+    const angle = -Math.PI + Math.random() * Math.PI;
+    const speed = 45 + Math.random() * 95;
+    state.splashes.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      r: 2 + Math.random() * 2.5,
+      life: 1,
+    });
+  }
 }
 
 /**
@@ -1412,9 +1487,24 @@ function update(deltaTime) {
     }
   }
 
+  for (let i = state.splashes.length - 1; i >= 0; i -= 1) {
+    const s = state.splashes[i];
+    s.vy += 320 * deltaTime;
+    s.x += s.vx * deltaTime;
+    s.y += s.vy * deltaTime;
+    s.life -= deltaTime * 2.2;
+    if (s.life <= 0) {
+      state.splashes.splice(i, 1);
+    }
+  }
+
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     const parcel = state.waterParcels[i];
     const inScrew = state.screws.some((screw) => screw.interactWithParcel(parcel, deltaTime));
+
+    if (!inScrew) {
+      guideParcelAlongChannels(parcel, deltaTime);
+    }
 
     parcel.update(deltaTime, WORLD.collectionTank);
 
@@ -1448,6 +1538,7 @@ function render(ctx) {
   drawBumpers(ctx);
   drawScrews(ctx);
   drawWaterParcels(ctx);
+  drawSplashes(ctx);
   drawBounceRipples(ctx);
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
@@ -1937,6 +2028,18 @@ function drawBumpers(ctx) {
   for (let i = 0; i < state.bumpers.length; i += 1) {
     state.bumpers[i].draw(ctx);
   }
+}
+
+function drawSplashes(ctx) {
+  ctx.save();
+  for (let i = 0; i < state.splashes.length; i += 1) {
+    const s = state.splashes[i];
+    ctx.fillStyle = `rgba(130, 224, 255, ${(s.life * 0.85).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawBounceRipples(ctx) {
