@@ -1106,6 +1106,10 @@ const state = {
     rotateLeft: false,
     rotateRight: false,
   },
+  currentLevel: 1,
+  deliveredCount: 0,
+  targetDeliveries: LEVEL_1_CONFIG.targetDeliveries,
+  levelComplete: false,
 };
 
 /**
@@ -1139,6 +1143,25 @@ function spawnSplash(x, y, count = 5) {
       life: 1,
     });
   }
+}
+
+/**
+ * Loads the dedicated Level 1 configuration (1 tank, 2 screws, 3 bumpers, 1 clogged hopper).
+ */
+function loadLevel1() {
+  state.currentLevel = LEVEL_1_CONFIG.number;
+  state.deliveredCount = 0;
+  state.targetDeliveries = LEVEL_1_CONFIG.targetDeliveries;
+  state.levelComplete = false;
+  state.selectedScrew = null;
+  state.isDraggingScrew = false;
+  state.bounceRipples = [];
+  state.splashes = [];
+
+  state.screws = LEVEL_1_CONFIG.screws.map((cfg) => new ArchimedesScrew(cfg));
+  state.bumpers = LEVEL_1_CONFIG.bumpers.map((cfg) => new AngledBumper(cfg));
+  state.hoppers = LEVEL_1_CONFIG.hoppers.map((cfg) => new CloggedHopper(cfg));
+  initWaterParcels();
 }
 
 /**
@@ -1220,6 +1243,45 @@ function initWaterParcels() {
 }
 
 /**
+ * Dedicated Level 1 configuration with a simple puzzle layout.
+ */
+const LEVEL_1_CONFIG = Object.freeze({
+  number: 1,
+  name: "The First Harvest Lift",
+  targetDeliveries: 5,
+  screws: [
+    {
+      x: 162,
+      y: 556,
+      endX: 295,
+      endY: 440,
+      radius: 17,
+      rotationSpeed: 4.5,
+      liftSpeed: 126,
+      label: "LOWER PUMP",
+    },
+    {
+      x: 318,
+      y: 416,
+      endX: 220,
+      endY: 160,
+      radius: 18,
+      rotationSpeed: 5.1,
+      liftSpeed: 142,
+      label: "UPPER PUMP",
+    },
+  ],
+  bumpers: [
+    { x1: 250, y1: 250, x2: 365, y2: 282, thickness: 14, material: "metal", restitution: 0.78 },
+    { x1: 375, y1: 356, x2: 495, y2: 388, thickness: 15, material: "wood", restitution: 0.68 },
+    { x1: 225, y1: 448, x2: 345, y2: 416, thickness: 14, material: "metal", restitution: 0.75 },
+  ],
+  hoppers: [
+    { x: 695, y: 330, width: 58, height: 44, label: "CLOGGED" },
+  ],
+});
+
+/**
  * Generates static background stars and floating golden chaff particles.
  */
 function initDecorData() {
@@ -1295,11 +1357,16 @@ function initMenuUI() {
     soundLabel: document.getElementById("soundLabel"),
     instructionsModal: document.getElementById("instructionsModal"),
     closeInstructionsBtn: document.getElementById("closeInstructionsBtn"),
+    levelIntroModal: document.getElementById("levelIntroModal"),
+    startLevelBtn: document.getElementById("startLevelBtn"),
     backToMenuBtn: document.getElementById("backToMenuBtn"),
   };
 
   if (state.dom.playBtn) {
     state.dom.playBtn.addEventListener("click", handlePlayClick);
+  }
+  if (state.dom.startLevelBtn) {
+    state.dom.startLevelBtn.addEventListener("click", handleStartLevelClick);
   }
   if (state.dom.instructionsBtn) {
     state.dom.instructionsBtn.addEventListener("click", handleInstructionsOpen);
@@ -1324,15 +1391,27 @@ function initMenuUI() {
 
 function handlePlayClick() {
   playUiTone(620);
-  state.screen = "playing";
+  loadLevel1();
+  state.screen = "levelIntro";
   if (state.dom.mainMenu) {
     state.dom.mainMenu.classList.add("hidden");
   }
   if (state.dom.instructionsModal) {
     state.dom.instructionsModal.classList.add("hidden");
   }
+  if (state.dom.levelIntroModal) {
+    state.dom.levelIntroModal.classList.remove("hidden");
+  }
   if (state.dom.backToMenuBtn) {
     state.dom.backToMenuBtn.classList.remove("hidden");
+  }
+}
+
+function handleStartLevelClick() {
+  playUiTone(680);
+  state.screen = "playing";
+  if (state.dom.levelIntroModal) {
+    state.dom.levelIntroModal.classList.add("hidden");
   }
 }
 
@@ -1341,6 +1420,9 @@ function handleBackToMenu() {
   state.screen = "menu";
   if (state.dom.mainMenu) {
     state.dom.mainMenu.classList.remove("hidden");
+  }
+  if (state.dom.levelIntroModal) {
+    state.dom.levelIntroModal.classList.add("hidden");
   }
   if (state.dom.backToMenuBtn) {
     state.dom.backToMenuBtn.classList.add("hidden");
@@ -1402,10 +1484,7 @@ function initGame() {
   state.lastTimestamp = performance.now();
 
   initDecorData();
-  initBumpers();
-  initHoppers();
-  initScrews();
-  initWaterParcels();
+  loadLevel1();
   initMenuUI();
   initInput();
   handleResize();
@@ -1667,6 +1746,26 @@ function update(deltaTime) {
         resolveCircleVsAABB(parcel, WORLD.platforms[p], 0.36);
       }
     }
+
+    // Check successful delivery into the upper West Cistern
+    const targetCistern = WORLD.cisterns[0];
+    if (
+      state.screen === "playing" &&
+      parcel.x > targetCistern.x &&
+      parcel.x < targetCistern.x + targetCistern.width &&
+      parcel.y > targetCistern.y &&
+      parcel.y < targetCistern.y + targetCistern.height
+    ) {
+      state.deliveredCount += 1;
+      spawnSplash(parcel.x, parcel.y, 10);
+      playUiTone(720);
+      // Remove delivered parcel
+      state.waterParcels.splice(i, 1);
+      i -= 1;
+      if (state.deliveredCount >= state.targetDeliveries) {
+        state.levelComplete = true;
+      }
+    }
   }
 }
 
@@ -1694,6 +1793,7 @@ function render(ctx) {
 
   if (state.screen === "playing") {
     drawLevelMarkers(ctx);
+    drawLevelHUD(ctx);
     drawControlGuide(ctx);
   }
 }
@@ -2275,6 +2375,34 @@ function drawLevelMarkers(ctx) {
     ctx.fillStyle = "rgba(229, 185, 92, 0.72)";
     ctx.fillText(m.label, 14, m.y);
   }
+  ctx.restore();
+}
+
+/**
+ * Draws the Level 1 objective HUD (delivery progress toward the 5-parcel target).
+ * @param {CanvasRenderingContext2D} ctx
+ */
+function drawLevelHUD(ctx) {
+  ctx.save();
+  ctx.fillStyle = "rgba(18, 13, 8, 0.82)";
+  ctx.strokeStyle = "rgba(229, 185, 92, 0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(GAME_CONFIG.WIDTH - 220, 14, 204, 50, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f7d88b";
+  ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "left";
+  ctx.fillText(`LEVEL ${state.currentLevel}  •  WEST CISTERN`, GAME_CONFIG.WIDTH - 208, 30);
+
+  ctx.fillStyle = state.levelComplete ? "#7ee8a2" : "#63d2f2";
+  ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+  const status = state.levelComplete
+    ? `Complete! ${state.deliveredCount}/${state.targetDeliveries} Delivered`
+    : `Delivered: ${state.deliveredCount} / ${state.targetDeliveries}`;
+  ctx.fillText(status, GAME_CONFIG.WIDTH - 208, 50);
   ctx.restore();
 }
 
