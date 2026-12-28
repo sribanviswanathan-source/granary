@@ -2,8 +2,10 @@
 
 /**
  * G1268 – Granary Archimedes
- * Main menu screen with animated agricultural scenery (grain silos, water pipes,
- * wooden platforms, windmill, and swaying wheat) plus interactive menu controls.
+ * Main menu screen + complete terraced grain elevator environment.
+ * Includes five static solid platform levels with collision boundaries,
+ * two upper cistern tanks, grain silos, vertical support beams, water channels,
+ * pipes, decorative grain textures, and environmental details.
  */
 
 const GAME_CONFIG = Object.freeze({
@@ -16,7 +18,7 @@ const GAME_CONFIG = Object.freeze({
     SKY_TOP: "#0f1116",
     SKY_MID: "#1d1a14",
     SKY_BOTTOM: "#2d2215",
-    HORIZON_GLOW: "rgba(229, 185, 92, 0.18)",
+    HORIZON_GLOW: "rgba(229, 185, 92, 0.16)",
     HILL_FAR: "#1b1812",
     HILL_NEAR: "#241d13",
     SOIL_TOP: "#261b11",
@@ -25,18 +27,261 @@ const GAME_CONFIG = Object.freeze({
     SILO_MID: "#6b5f50",
     SILO_LIGHT: "#9c8d79",
     SILO_ROOF: "#543f2c",
-    WOOD_DARK: "#3b2716",
+    WOOD_DARK: "#382413",
     WOOD_MID: "#5e3e22",
-    WOOD_LIGHT: "#825a34",
-    PIPE_DARK: "#26363d",
+    WOOD_LIGHT: "#875f37",
+    WOOD_HIGHLIGHT: "#a67848",
+    PIPE_DARK: "#24343b",
     PIPE_MID: "#3c5863",
     PIPE_HIGHLIGHT: "#6e93a0",
-    WATER_DEEP: "#1f6f8f",
-    WATER_BRIGHT: "#56c7eb",
+    WATER_DEEP: "#1c6785",
+    WATER_MID: "#2e96bd",
+    WATER_BRIGHT: "#63d2f2",
     WHEAT_DARK: "#8a6726",
-    WHEAT_LIGHT: "#d9b052",
+    WHEAT_LIGHT: "#dfb658",
+    GRAIN_BASE: "#c99a3e",
+    GRAIN_DARK: "#8c641f",
   }),
 });
+
+/**
+ * Helper to create a static solid rectangular object with explicit collision boundaries.
+ */
+function createStaticSolid({ id, kind, level, x, y, width, height, ...extra }) {
+  return {
+    id,
+    kind,
+    level,
+    x,
+    y,
+    width,
+    height,
+    isStatic: true,
+    isSolid: true,
+    bounds: {
+      left: x,
+      right: x + width,
+      top: y,
+      bottom: y + height,
+    },
+    ...extra,
+  };
+}
+
+/**
+ * Complete static world layout for the 5-level terraced grain elevator.
+ */
+const WORLD = {
+  // Five distinct terraced platform levels (Level 1 = floor, Level 5 = top cistern decks)
+  platforms: [
+    // Level 5 — Top Cistern Terraces
+    createStaticSolid({
+      id: "platform-l5-left",
+      kind: "platform",
+      level: 5,
+      x: 70,
+      y: 162,
+      width: 230,
+      height: 22,
+    }),
+    createStaticSolid({
+      id: "platform-l5-right",
+      kind: "platform",
+      level: 5,
+      x: 900,
+      y: 162,
+      width: 230,
+      height: 22,
+    }),
+
+    // Level 4 — Upper-Mid Terraces
+    createStaticSolid({
+      id: "platform-l4-left",
+      kind: "platform",
+      level: 4,
+      x: 230,
+      y: 268,
+      width: 300,
+      height: 22,
+    }),
+    createStaticSolid({
+      id: "platform-l4-right",
+      kind: "platform",
+      level: 4,
+      x: 670,
+      y: 268,
+      width: 300,
+      height: 22,
+    }),
+
+    // Level 3 — Central Mill Terrace
+    createStaticSolid({
+      id: "platform-l3-center",
+      kind: "platform",
+      level: 3,
+      x: 390,
+      y: 374,
+      width: 420,
+      height: 24,
+    }),
+
+    // Level 2 — Lower-Mid Terraces
+    createStaticSolid({
+      id: "platform-l2-left",
+      kind: "platform",
+      level: 2,
+      x: 80,
+      y: 480,
+      width: 350,
+      height: 24,
+    }),
+    createStaticSolid({
+      id: "platform-l2-right",
+      kind: "platform",
+      level: 2,
+      x: 770,
+      y: 480,
+      width: 350,
+      height: 24,
+    }),
+
+    // Level 1 — Base Foundation Floor
+    createStaticSolid({
+      id: "platform-l1-floor",
+      kind: "ground",
+      level: 1,
+      x: 0,
+      y: 590,
+      width: 1200,
+      height: 110,
+    }),
+  ],
+
+  // Two upper cistern tanks positioned at the top of the environment
+  cisterns: [
+    createStaticSolid({
+      id: "cistern-left",
+      kind: "cistern",
+      level: 5,
+      x: 110,
+      y: 66,
+      width: 150,
+      height: 96,
+      waterLevel: 0.78,
+      label: "WEST CISTERN",
+    }),
+    createStaticSolid({
+      id: "cistern-right",
+      kind: "cistern",
+      level: 5,
+      x: 940,
+      y: 66,
+      width: 150,
+      height: 96,
+      waterLevel: 0.78,
+      label: "EAST CISTERN",
+    }),
+  ],
+
+  // Vertical wooden support beams connecting each terrace downward
+  beams: [
+    // Level 5 to Level 1 / Level 2
+    { x: 96, y: 184, w: 14, h: 296 },
+    { x: 266, y: 184, w: 14, h: 84 },
+    { x: 920, y: 184, w: 14, h: 84 },
+    { x: 1090, y: 184, w: 14, h: 296 },
+    // Level 4 to Level 3 / Level 2
+    { x: 252, y: 290, w: 14, h: 190 },
+    { x: 500, y: 290, w: 14, h: 84 },
+    { x: 686, y: 290, w: 14, h: 84 },
+    { x: 934, y: 290, w: 14, h: 190 },
+    // Level 3 to Level 1
+    { x: 416, y: 398, w: 16, h: 192 },
+    { x: 592, y: 398, w: 16, h: 192 },
+    { x: 768, y: 398, w: 16, h: 192 },
+    // Level 2 to Level 1
+    { x: 106, y: 504, w: 16, h: 86 },
+    { x: 248, y: 504, w: 16, h: 86 },
+    { x: 390, y: 504, w: 16, h: 86 },
+    { x: 794, y: 504, w: 16, h: 86 },
+    { x: 936, y: 504, w: 16, h: 86 },
+    { x: 1078, y: 504, w: 16, h: 86 },
+  ],
+
+  // Grain silos integrated across the terraced elevator
+  silos: [
+    { x: 22, y: 300, w: 72, h: 290, grainLevel: 0.72 },
+    { x: 1106, y: 300, w: 72, h: 290, grainLevel: 0.64 },
+    { x: 548, y: 196, w: 104, h: 178, grainLevel: 0.82 },
+  ],
+
+  // Connected water channels & pipes linking upper cisterns through all 5 levels
+  channels: [
+    // Left cistern feed down to Level 4 left, Level 3 center, Level 2 left, Level 1
+    { x1: 260, y1: 126, x2: 330, y2: 126, thickness: 18, hasWater: true },
+    { x1: 330, y1: 126, x2: 330, y2: 260, thickness: 18, hasWater: true },
+    { x1: 330, y1: 260, x2: 500, y2: 260, thickness: 16, hasWater: true },
+    { x1: 455, y1: 290, x2: 455, y2: 366, thickness: 16, hasWater: true },
+    { x1: 390, y1: 386, x2: 295, y2: 386, thickness: 16, hasWater: true },
+    { x1: 295, y1: 386, x2: 295, y2: 472, thickness: 16, hasWater: true },
+    { x1: 180, y1: 504, x2: 180, y2: 582, thickness: 16, hasWater: true },
+
+    // Right cistern feed down to Level 4 right, Level 3 center, Level 2 right, Level 1
+    { x1: 940, y1: 126, x2: 870, y2: 126, thickness: 18, hasWater: true },
+    { x1: 870, y1: 126, x2: 870, y2: 260, thickness: 18, hasWater: true },
+    { x1: 870, y1: 260, x2: 700, y2: 260, thickness: 16, hasWater: true },
+    { x1: 745, y1: 290, x2: 745, y2: 366, thickness: 16, hasWater: true },
+    { x1: 810, y1: 386, x2: 905, y2: 386, thickness: 16, hasWater: true },
+    { x1: 905, y1: 386, x2: 905, y2: 472, thickness: 16, hasWater: true },
+    { x1: 1020, y1: 504, x2: 1020, y2: 582, thickness: 16, hasWater: true },
+
+    // Lower collection channel along Level 1
+    { x1: 180, y1: 582, x2: 1020, y2: 582, thickness: 16, hasWater: true },
+  ],
+
+  // Ladders connecting adjacent platform levels
+  ladders: [
+    { x: 128, topY: 480, bottomY: 590 },
+    { x: 1046, topY: 480, bottomY: 590 },
+    { x: 468, topY: 268, bottomY: 374 },
+    { x: 706, topY: 268, bottomY: 374 },
+    { x: 356, topY: 374, bottomY: 480 },
+    { x: 818, topY: 374, bottomY: 480 },
+  ],
+
+  // Hanging brass lanterns for warm industrial ambiance
+  lanterns: [
+    { x: 185, y: 184 },
+    { x: 1015, y: 184 },
+    { x: 600, y: 398 },
+    { x: 315, y: 504 },
+    { x: 885, y: 504 },
+  ],
+};
+
+/**
+ * Checks whether an AABB rect collides with any static solid platform or cistern.
+ * Ready for future physics/gameplay entities.
+ * @param {{x: number, y: number, width: number, height: number}} rect
+ * @returns {Array<object>} List of colliding solid objects
+ */
+function getSolidCollisions(rect) {
+  const hits = [];
+  const solids = WORLD.platforms.concat(WORLD.cisterns);
+  const rLeft = rect.x;
+  const rRight = rect.x + rect.width;
+  const rTop = rect.y;
+  const rBottom = rect.y + rect.height;
+
+  for (let i = 0; i < solids.length; i += 1) {
+    const s = solids[i];
+    const b = s.bounds;
+    if (rRight > b.left && rLeft < b.right && rBottom > b.top && rTop < b.bottom) {
+      hits.push(s);
+    }
+  }
+  return hits;
+}
 
 const state = {
   canvas: null,
@@ -58,27 +303,26 @@ const state = {
  */
 function initDecorData() {
   state.stars = [
-    { x: 110, y: 68, r: 1.4, phase: 0.2 },
-    { x: 245, y: 42, r: 1.1, phase: 1.1 },
-    { x: 390, y: 88, r: 1.5, phase: 2.3 },
-    { x: 520, y: 52, r: 1.0, phase: 0.7 },
-    { x: 650, y: 74, r: 1.3, phase: 1.9 },
-    { x: 780, y: 40, r: 1.6, phase: 2.8 },
-    { x: 920, y: 82, r: 1.2, phase: 0.4 },
-    { x: 1080, y: 58, r: 1.4, phase: 1.6 },
-    { x: 1140, y: 120, r: 1.0, phase: 2.1 },
-    { x: 65, y: 132, r: 1.2, phase: 3.0 },
+    { x: 60, y: 48, r: 1.3, phase: 0.2 },
+    { x: 345, y: 36, r: 1.2, phase: 1.1 },
+    { x: 465, y: 74, r: 1.5, phase: 2.3 },
+    { x: 585, y: 44, r: 1.0, phase: 0.7 },
+    { x: 705, y: 68, r: 1.3, phase: 1.9 },
+    { x: 830, y: 38, r: 1.6, phase: 2.8 },
+    { x: 1140, y: 52, r: 1.4, phase: 0.4 },
+    { x: 42, y: 120, r: 1.1, phase: 1.6 },
+    { x: 1156, y: 132, r: 1.2, phase: 2.1 },
   ];
 
   state.particles = [];
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 28; i += 1) {
     state.particles.push({
-      x: (i * 53) % GAME_CONFIG.WIDTH,
-      y: 120 + ((i * 37) % 440),
-      vx: 8 + (i % 5) * 4,
-      vy: -3 + (i % 3) * 2,
-      r: 1.2 + (i % 3) * 0.7,
-      alpha: 0.16 + (i % 4) * 0.08,
+      x: (i * 47) % GAME_CONFIG.WIDTH,
+      y: 90 + ((i * 41) % 490),
+      vx: 7 + (i % 5) * 3.5,
+      vy: -2.5 + (i % 3) * 2,
+      r: 1.1 + (i % 3) * 0.65,
+      alpha: 0.14 + (i % 4) * 0.07,
     });
   }
 }
@@ -244,9 +488,6 @@ function initGame() {
   state.rafId = requestAnimationFrame(gameLoop);
 }
 
-/**
- * Keeps the logical coordinate space locked at 1200x700.
- */
 function handleResize() {
   if (!state.canvas) {
     return;
@@ -257,10 +498,6 @@ function handleResize() {
   }
 }
 
-/**
- * Main frame loop driven by requestAnimationFrame.
- * @param {number} timestamp
- */
 function gameLoop(timestamp) {
   if (!state.isRunning) {
     return;
@@ -277,72 +514,60 @@ function gameLoop(timestamp) {
   state.rafId = requestAnimationFrame(gameLoop);
 }
 
-/**
- * Updates ambient background animations.
- * @param {number} deltaTime
- */
 function update(deltaTime) {
   const { WIDTH, HEIGHT } = GAME_CONFIG;
   for (let i = 0; i < state.particles.length; i += 1) {
     const p = state.particles[i];
     p.x += p.vx * deltaTime;
-    p.y += (p.vy + Math.sin(state.elapsedTime * 0.9 + i) * 4) * deltaTime;
+    p.y += (p.vy + Math.sin(state.elapsedTime * 0.9 + i) * 3.5) * deltaTime;
     if (p.x > WIDTH + 10) {
       p.x = -10;
     }
     if (p.y < 60) {
-      p.y = HEIGHT * 0.72;
+      p.y = HEIGHT * 0.78;
     } else if (p.y > HEIGHT * 0.85) {
-      p.y = 110;
+      p.y = 90;
     }
   }
 }
 
-/**
- * Renders the active scene.
- * @param {CanvasRenderingContext2D} ctx
- */
 function render(ctx) {
   const { WIDTH, HEIGHT } = GAME_CONFIG;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
   drawSkyAndHills(ctx, WIDTH, HEIGHT);
-  drawWindmill(ctx, 1020, 415);
-  drawGrainSilo(ctx, 88, 225, 118, 305, true);
-  drawGrainSilo(ctx, 212, 285, 86, 245, false);
-  drawGrainSilo(ctx, 995, 250, 124, 280, true);
-  drawWaterPipes(ctx);
-  drawGroundAndFurrows(ctx, WIDTH, HEIGHT);
-  drawWoodenPlatform(ctx, 48, 522, 275, 22, 58);
-  drawWoodenPlatform(ctx, 890, 522, 265, 22, 58);
-  drawAgriculturalDecor(ctx, WIDTH, HEIGHT);
+  drawWindmill(ctx, 600, 148);
+  drawSupportBeams(ctx);
+  drawLadders(ctx);
+  drawSilos(ctx);
+  drawWaterChannels(ctx);
+  drawPlatforms(ctx);
+  drawCisternTanks(ctx);
+  drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
   if (state.screen === "playing") {
-    drawPlayingPlaceholder(ctx, WIDTH, HEIGHT);
+    drawLevelMarkers(ctx);
   }
 }
 
 function drawSkyAndHills(ctx, width, height) {
   const { COLORS } = GAME_CONFIG;
-  const horizonY = Math.round(height * 0.72);
+  const horizonY = 590;
 
-  // Twilight sky gradient
   const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
   skyGrad.addColorStop(0, COLORS.SKY_TOP);
-  skyGrad.addColorStop(0.55, COLORS.SKY_MID);
+  skyGrad.addColorStop(0.58, COLORS.SKY_MID);
   skyGrad.addColorStop(1, COLORS.SKY_BOTTOM);
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, horizonY);
 
-  // Soft harvest moon glow behind menu center
-  const glowGrad = ctx.createRadialGradient(width * 0.5, horizonY - 40, 30, width * 0.5, horizonY - 40, 520);
+  const glowGrad = ctx.createRadialGradient(width * 0.5, horizonY - 120, 40, width * 0.5, horizonY - 120, 560);
   glowGrad.addColorStop(0, COLORS.HORIZON_GLOW);
   glowGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = glowGrad;
   ctx.fillRect(0, 0, width, horizonY);
 
-  // Twinkling stars
   for (let i = 0; i < state.stars.length; i += 1) {
     const s = state.stars[i];
     const alpha = 0.25 + 0.35 * (0.5 + 0.5 * Math.sin(state.elapsedTime * 1.4 + s.phase));
@@ -356,292 +581,367 @@ function drawSkyAndHills(ctx, width, height) {
   ctx.fillStyle = COLORS.HILL_FAR;
   ctx.beginPath();
   ctx.moveTo(0, horizonY);
-  ctx.quadraticCurveTo(260, horizonY - 95, 560, horizonY - 38);
-  ctx.quadraticCurveTo(860, horizonY + 18, width, horizonY - 82);
-  ctx.lineTo(width, horizonY + 40);
-  ctx.lineTo(0, horizonY + 40);
+  ctx.quadraticCurveTo(260, horizonY - 120, 580, horizonY - 56);
+  ctx.quadraticCurveTo(880, horizonY + 8, width, horizonY - 104);
+  ctx.lineTo(width, horizonY + 20);
+  ctx.lineTo(0, horizonY + 20);
   ctx.closePath();
   ctx.fill();
 
   // Near rolling hill
   ctx.fillStyle = COLORS.HILL_NEAR;
   ctx.beginPath();
-  ctx.moveTo(0, horizonY + 10);
-  ctx.quadraticCurveTo(320, horizonY - 48, 620, horizonY - 12);
-  ctx.quadraticCurveTo(940, horizonY - 56, width, horizonY - 18);
-  ctx.lineTo(width, horizonY + 60);
-  ctx.lineTo(0, horizonY + 60);
+  ctx.moveTo(0, horizonY);
+  ctx.quadraticCurveTo(320, horizonY - 58, 620, horizonY - 22);
+  ctx.quadraticCurveTo(940, horizonY - 68, width, horizonY - 24);
+  ctx.lineTo(width, horizonY + 20);
+  ctx.lineTo(0, horizonY + 20);
   ctx.closePath();
   ctx.fill();
 }
 
 function drawWindmill(ctx, x, y) {
   ctx.save();
-  // Tower silhouette
-  ctx.fillStyle = "#2b2219";
+  ctx.fillStyle = "rgba(38, 30, 22, 0.72)";
   ctx.beginPath();
-  ctx.moveTo(x - 18, y + 120);
-  ctx.lineTo(x - 7, y);
-  ctx.lineTo(x + 7, y);
-  ctx.lineTo(x + 18, y + 120);
+  ctx.moveTo(x - 20, y + 140);
+  ctx.lineTo(x - 8, y);
+  ctx.lineTo(x + 8, y);
+  ctx.lineTo(x + 20, y + 140);
   ctx.closePath();
   ctx.fill();
 
-  // Rotating blades
   ctx.translate(x, y);
-  ctx.rotate(state.elapsedTime * 0.28);
-  ctx.strokeStyle = "#4d3c2b";
-  ctx.fillStyle = "rgba(180, 145, 92, 0.22)";
-  ctx.lineWidth = 3;
+  ctx.rotate(state.elapsedTime * 0.25);
+  ctx.strokeStyle = "rgba(78, 61, 43, 0.7)";
+  ctx.fillStyle = "rgba(180, 145, 92, 0.16)";
+  ctx.lineWidth = 2.5;
   for (let i = 0; i < 4; i += 1) {
     ctx.rotate(Math.PI / 2);
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(0, -68);
+    ctx.lineTo(0, -64);
     ctx.stroke();
-    ctx.fillRect(3, -64, 14, 44);
+    ctx.fillRect(3, -60, 12, 40);
   }
-  ctx.fillStyle = "#6e5638";
-  ctx.beginPath();
-  ctx.arc(0, 0, 5, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 }
 
-function drawGrainSilo(ctx, x, y, w, h, hasWindow) {
+function drawSupportBeams(ctx) {
   const { COLORS } = GAME_CONFIG;
-  const radius = w * 0.5;
-
   ctx.save();
-  // Silo cylindrical body
-  const bodyGrad = ctx.createLinearGradient(x, 0, x + w, 0);
-  bodyGrad.addColorStop(0, COLORS.SILO_DARK);
-  bodyGrad.addColorStop(0.32, COLORS.SILO_LIGHT);
-  bodyGrad.addColorStop(0.68, COLORS.SILO_MID);
-  bodyGrad.addColorStop(1, COLORS.SILO_DARK);
-  ctx.fillStyle = bodyGrad;
+
+  for (let i = 0; i < WORLD.beams.length; i += 1) {
+    const b = WORLD.beams[i];
+    const grad = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+    grad.addColorStop(0, COLORS.WOOD_DARK);
+    grad.addColorStop(0.5, COLORS.WOOD_MID);
+    grad.addColorStop(1, COLORS.WOOD_DARK);
+    ctx.fillStyle = grad;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+
+    // Subtle timber border & rivet ticks
+    ctx.strokeStyle = "rgba(18, 11, 6, 0.65)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+
+    ctx.fillStyle = "#2b1d12";
+    ctx.fillRect(b.x + 3, b.y + 6, b.w - 6, 3);
+    ctx.fillRect(b.x + 3, b.y + b.h - 9, b.w - 6, 3);
+  }
+
+  ctx.restore();
+}
+
+function drawLadders(ctx) {
+  ctx.save();
+  ctx.strokeStyle = "#6e4b2a";
+  ctx.lineWidth = 3;
+  for (let i = 0; i < WORLD.ladders.length; i += 1) {
+    const l = WORLD.ladders[i];
+    ctx.beginPath();
+    ctx.moveTo(l.x, l.topY);
+    ctx.lineTo(l.x, l.bottomY);
+    ctx.moveTo(l.x + 26, l.topY);
+    ctx.lineTo(l.x + 26, l.bottomY);
+    for (let y = l.topY + 14; y < l.bottomY; y += 18) {
+      ctx.moveTo(l.x, y);
+      ctx.lineTo(l.x + 26, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGrainTexture(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.fillStyle = GAME_CONFIG.COLORS.GRAIN_BASE;
   ctx.fillRect(x, y, w, h);
 
-  // Horizontal metal hoops
-  ctx.strokeStyle = "rgba(25, 19, 13, 0.55)";
-  ctx.lineWidth = 2.5;
-  for (let by = y + 32; by < y + h; by += 38) {
-    ctx.beginPath();
-    ctx.moveTo(x, by);
-    ctx.lineTo(x + w, by);
-    ctx.stroke();
+  // Textured grain speckles
+  for (let gy = y + 4; gy < y + h - 2; gy += 7) {
+    for (let gx = x + 4; gx < x + w - 2; gx += 8) {
+      const shift = ((gx * 3 + gy * 7) % 5) - 2;
+      ctx.fillStyle = (gx + gy) % 14 === 0 ? "#edd07d" : GAME_CONFIG.COLORS.GRAIN_DARK;
+      ctx.beginPath();
+      ctx.arc(gx + shift, gy, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
-
-  // Side ladder
-  ctx.strokeStyle = "rgba(35, 27, 20, 0.72)";
-  ctx.lineWidth = 2;
-  const lx = x + w - 18;
-  ctx.beginPath();
-  ctx.moveTo(lx, y + 18);
-  ctx.lineTo(lx, y + h - 8);
-  ctx.moveTo(lx + 10, y + 18);
-  ctx.lineTo(lx + 10, y + h - 8);
-  for (let ry = y + 26; ry < y + h - 10; ry += 16) {
-    ctx.moveTo(lx, ry);
-    ctx.lineTo(lx + 10, ry);
-  }
-  ctx.stroke();
-
-  // Domed roof
-  const roofGrad = ctx.createLinearGradient(x, y - radius * 0.65, x + w, y);
-  roofGrad.addColorStop(0, "#3a2a1c");
-  roofGrad.addColorStop(0.45, "#785c3f");
-  roofGrad.addColorStop(1, COLORS.SILO_ROOF);
-  ctx.fillStyle = roofGrad;
-  ctx.beginPath();
-  ctx.moveTo(x - 4, y);
-  ctx.quadraticCurveTo(x + radius, y - radius * 0.85, x + w + 4, y);
-  ctx.closePath();
-  ctx.fill();
-
-  // Roof vent cap
-  ctx.fillStyle = "#5c4a36";
-  ctx.fillRect(x + radius - 10, y - radius * 0.45 - 6, 20, 8);
-
-  // Warm lantern-lit hatch window
-  if (hasWindow) {
-    ctx.fillStyle = "rgba(247, 206, 110, 0.75)";
-    ctx.fillRect(x + radius - 10, y + 48, 20, 28);
-    ctx.strokeStyle = "#332518";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + radius - 10, y + 48, 20, 28);
-  }
-
   ctx.restore();
 }
 
-function drawPipeSegment(ctx, x1, y1, x2, y2, thickness, withWater) {
+function drawSilos(ctx) {
+  const { COLORS } = GAME_CONFIG;
+  for (let i = 0; i < WORLD.silos.length; i += 1) {
+    const s = WORLD.silos[i];
+    const radius = s.w * 0.5;
+
+    ctx.save();
+    // Silo body
+    const bodyGrad = ctx.createLinearGradient(s.x, 0, s.x + s.w, 0);
+    bodyGrad.addColorStop(0, COLORS.SILO_DARK);
+    bodyGrad.addColorStop(0.32, COLORS.SILO_LIGHT);
+    bodyGrad.addColorStop(0.7, COLORS.SILO_MID);
+    bodyGrad.addColorStop(1, COLORS.SILO_DARK);
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+
+    // Metal hoops
+    ctx.strokeStyle = "rgba(25, 19, 13, 0.58)";
+    ctx.lineWidth = 2;
+    for (let by = s.y + 28; by < s.y + s.h; by += 34) {
+      ctx.beginPath();
+      ctx.moveTo(s.x, by);
+      ctx.lineTo(s.x + s.w, by);
+      ctx.stroke();
+    }
+
+    // Domed roof
+    const roofGrad = ctx.createLinearGradient(s.x, s.y - radius * 0.7, s.x + s.w, s.y);
+    roofGrad.addColorStop(0, "#3a2a1c");
+    roofGrad.addColorStop(0.45, "#785c3f");
+    roofGrad.addColorStop(1, COLORS.SILO_ROOF);
+    ctx.fillStyle = roofGrad;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 3, s.y);
+    ctx.quadraticCurveTo(s.x + radius, s.y - radius * 0.9, s.x + s.w + 3, s.y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cutaway sight-glass showing decorative grain texture
+    const winW = Math.max(18, s.w * 0.34);
+    const winH = Math.min(82, s.h * 0.44);
+    const winX = s.x + (s.w - winW) * 0.5;
+    const winY = s.y + 38;
+    ctx.fillStyle = "#1b140d";
+    ctx.fillRect(winX, winY, winW, winH);
+
+    const fillH = Math.round(winH * s.grainLevel);
+    drawGrainTexture(ctx, winX + 2, winY + winH - fillH, winW - 4, fillH - 2);
+
+    ctx.strokeStyle = "#2b1f14";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(winX, winY, winW, winH);
+
+    ctx.restore();
+  }
+}
+
+function drawWaterChannels(ctx) {
   const { COLORS } = GAME_CONFIG;
   ctx.save();
   ctx.lineCap = "round";
 
-  // Outer dark casing
-  ctx.strokeStyle = COLORS.PIPE_DARK;
-  ctx.lineWidth = thickness + 4;
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
+  for (let i = 0; i < WORLD.channels.length; i += 1) {
+    const c = WORLD.channels[i];
 
-  // Metallic mid body
-  ctx.strokeStyle = COLORS.PIPE_MID;
-  ctx.lineWidth = thickness;
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
-
-  // Animated water sight-glass channel
-  if (withWater) {
-    ctx.strokeStyle = COLORS.WATER_DEEP;
-    ctx.lineWidth = Math.max(6, thickness * 0.48);
+    // Outer casing
+    ctx.strokeStyle = COLORS.PIPE_DARK;
+    ctx.lineWidth = c.thickness + 4;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+    ctx.moveTo(c.x1, c.y1);
+    ctx.lineTo(c.x2, c.y2);
     ctx.stroke();
 
-    ctx.strokeStyle = COLORS.WATER_BRIGHT;
-    ctx.lineWidth = Math.max(3, thickness * 0.22);
-    ctx.setLineDash([18, 24]);
-    ctx.lineDashOffset = -state.elapsedTime * 52;
+    // Pipe body
+    ctx.strokeStyle = COLORS.PIPE_MID;
+    ctx.lineWidth = c.thickness;
     ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
+    ctx.moveTo(c.x1, c.y1);
+    ctx.lineTo(c.x2, c.y2);
     ctx.stroke();
-    ctx.setLineDash([]);
-  } else {
-    ctx.strokeStyle = COLORS.PIPE_HIGHLIGHT;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1 - thickness * 0.22);
-    ctx.lineTo(x2, y2 - thickness * 0.22);
-    ctx.stroke();
+
+    if (c.hasWater) {
+      ctx.strokeStyle = COLORS.WATER_DEEP;
+      ctx.lineWidth = Math.max(6, c.thickness * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(c.x1, c.y1);
+      ctx.lineTo(c.x2, c.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = COLORS.WATER_BRIGHT;
+      ctx.lineWidth = Math.max(2.5, c.thickness * 0.22);
+      ctx.setLineDash([14, 18]);
+      ctx.lineDashOffset = -state.elapsedTime * 48;
+      ctx.beginPath();
+      ctx.moveTo(c.x1, c.y1);
+      ctx.lineTo(c.x2, c.y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Flanged end joints
+    drawJoint(ctx, c.x1, c.y1, c.thickness * 0.56);
+    drawJoint(ctx, c.x2, c.y2, c.thickness * 0.56);
   }
 
   ctx.restore();
 }
 
-function drawPipeJoint(ctx, x, y, r) {
-  ctx.save();
+function drawJoint(ctx, x, y, r) {
   ctx.fillStyle = "#4d6d7a";
   ctx.strokeStyle = "#1c282e";
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-
-  ctx.fillStyle = "#223036";
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.42, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 }
 
-function drawWaterPipes(ctx) {
-  // Left-side intake pipeline feeding silos
-  drawPipeSegment(ctx, 0, 440, 96, 440, 22, true);
-  drawPipeSegment(ctx, 96, 440, 96, 360, 20, true);
-  drawPipeSegment(ctx, 96, 360, 250, 360, 18, true);
-  drawPipeJoint(ctx, 96, 440, 13);
-  drawPipeJoint(ctx, 96, 360, 12);
-
-  // Lower horizontal irrigation pipe spanning under the menu
-  drawPipeSegment(ctx, 290, 585, 920, 585, 18, true);
-  drawPipeSegment(ctx, 920, 585, 920, 430, 18, true);
-  drawPipeSegment(ctx, 920, 430, 1010, 430, 18, true);
-  drawPipeJoint(ctx, 290, 585, 11);
-  drawPipeJoint(ctx, 920, 585, 11);
-  drawPipeJoint(ctx, 920, 430, 11);
-
-  // Right-side overflow pipe
-  drawPipeSegment(ctx, 1110, 465, 1200, 465, 16, false);
-  drawPipeJoint(ctx, 1110, 465, 10);
-}
-
-function drawGroundAndFurrows(ctx, width, height) {
+function drawPlatforms(ctx) {
   const { COLORS } = GAME_CONFIG;
-  const groundY = 528;
+  for (let i = 0; i < WORLD.platforms.length; i += 1) {
+    const p = WORLD.platforms[i];
+    ctx.save();
 
-  const soilGrad = ctx.createLinearGradient(0, groundY, 0, height);
-  soilGrad.addColorStop(0, COLORS.SOIL_TOP);
-  soilGrad.addColorStop(1, COLORS.SOIL_BOTTOM);
-  ctx.fillStyle = soilGrad;
-  ctx.fillRect(0, groundY, width, height - groundY);
+    if (p.kind === "ground") {
+      const soilGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.height);
+      soilGrad.addColorStop(0, COLORS.SOIL_TOP);
+      soilGrad.addColorStop(1, COLORS.SOIL_BOTTOM);
+      ctx.fillStyle = soilGrad;
+      ctx.fillRect(p.x, p.y, p.width, p.height);
 
-  // Subtle horizontal furrow lines
-  ctx.strokeStyle = "rgba(229, 185, 92, 0.06)";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let y = groundY + 24; y < height; y += 30) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
+      // Stone foundation cap along top of Level 1
+      ctx.fillStyle = "#4a3f35";
+      ctx.fillRect(p.x, p.y, p.width, 10);
+      ctx.strokeStyle = "rgba(229, 185, 92, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y + 0.5);
+      ctx.lineTo(p.x + p.width, p.y + 0.5);
+      ctx.stroke();
+
+      // Furrow texture lines
+      ctx.strokeStyle = "rgba(229, 185, 92, 0.06)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let fy = p.y + 28; fy < p.y + p.height; fy += 24) {
+        ctx.moveTo(0, fy);
+        ctx.lineTo(p.width, fy);
+      }
+      ctx.stroke();
+    } else {
+      // Wooden terraced platform deck
+      const deckGrad = ctx.createLinearGradient(0, p.y, 0, p.y + p.height);
+      deckGrad.addColorStop(0, COLORS.WOOD_HIGHLIGHT);
+      deckGrad.addColorStop(0.28, COLORS.WOOD_LIGHT);
+      deckGrad.addColorStop(0.75, COLORS.WOOD_MID);
+      deckGrad.addColorStop(1, COLORS.WOOD_DARK);
+      ctx.fillStyle = deckGrad;
+      ctx.fillRect(p.x, p.y, p.width, p.height);
+
+      // Plank seams
+      ctx.strokeStyle = "rgba(28, 16, 8, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.width - 1, p.height - 1);
+      ctx.beginPath();
+      for (let px = p.x + 42; px < p.x + p.width; px += 42) {
+        ctx.moveTo(px, p.y);
+        ctx.lineTo(px, p.y + p.height);
+      }
+      ctx.stroke();
+
+      // Brass corner bolts
+      ctx.fillStyle = "#d4a64a";
+      for (let bx = p.x + 12; bx < p.x + p.width - 8; bx += 42) {
+        ctx.beginPath();
+        ctx.arc(bx, p.y + p.height * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
   }
-  ctx.stroke();
-
-  // Top edge rim
-  ctx.strokeStyle = "rgba(229, 185, 92, 0.2)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, groundY);
-  ctx.lineTo(width, groundY);
-  ctx.stroke();
 }
 
-function drawWoodenPlatform(ctx, x, y, w, h, legHeight) {
+function drawCisternTanks(ctx) {
   const { COLORS } = GAME_CONFIG;
-  ctx.save();
+  for (let i = 0; i < WORLD.cisterns.length; i += 1) {
+    const t = WORLD.cisterns[i];
+    ctx.save();
 
-  // Support legs
-  ctx.fillStyle = COLORS.WOOD_DARK;
-  const legW = 14;
-  ctx.fillRect(x + 20, y + h, legW, legHeight);
-  ctx.fillRect(x + w - 34, y + h, legW, legHeight);
-  ctx.fillRect(x + w * 0.5 - legW * 0.5, y + h, legW, legHeight);
+    // Tank shell
+    const shellGrad = ctx.createLinearGradient(t.x, 0, t.x + t.width, 0);
+    shellGrad.addColorStop(0, "#293940");
+    shellGrad.addColorStop(0.35, "#567582");
+    shellGrad.addColorStop(0.75, "#3a535e");
+    shellGrad.addColorStop(1, "#223036");
+    ctx.fillStyle = shellGrad;
+    ctx.fillRect(t.x, t.y, t.width, t.height);
 
-  // Cross braces
-  ctx.strokeStyle = COLORS.WOOD_MID;
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(x + 27, y + h + 6);
-  ctx.lineTo(x + w * 0.5, y + h + legHeight - 8);
-  ctx.moveTo(x + w - 27, y + h + 6);
-  ctx.lineTo(x + w * 0.5, y + h + legHeight - 8);
-  ctx.stroke();
+    // Cutaway glass showing water level with gentle wave
+    const glassX = t.x + 14;
+    const glassY = t.y + 18;
+    const glassW = t.width - 28;
+    const glassH = t.height - 28;
+    ctx.fillStyle = "#101b21";
+    ctx.fillRect(glassX, glassY, glassW, glassH);
 
-  // Deck plank body
-  const deckGrad = ctx.createLinearGradient(0, y, 0, y + h);
-  deckGrad.addColorStop(0, COLORS.WOOD_LIGHT);
-  deckGrad.addColorStop(0.55, COLORS.WOOD_MID);
-  deckGrad.addColorStop(1, COLORS.WOOD_DARK);
-  ctx.fillStyle = deckGrad;
-  ctx.fillRect(x, y, w, h);
+    const waterH = glassH * t.waterLevel;
+    const waterTop = glassY + glassH - waterH;
+    const waterGrad = ctx.createLinearGradient(0, waterTop, 0, glassY + glassH);
+    waterGrad.addColorStop(0, COLORS.WATER_BRIGHT);
+    waterGrad.addColorStop(0.22, COLORS.WATER_MID);
+    waterGrad.addColorStop(1, COLORS.WATER_DEEP);
 
-  // Plank seams & bolt heads
-  ctx.strokeStyle = "rgba(24, 14, 7, 0.65)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = "#2b1d12";
-  for (let bx = x + 16; bx < x + w - 10; bx += 48) {
+    ctx.fillStyle = waterGrad;
     ctx.beginPath();
-    ctx.arc(bx, y + h * 0.5, 2.2, 0, Math.PI * 2);
+    ctx.moveTo(glassX, glassY + glassH);
+    for (let wx = 0; wx <= glassW; wx += 10) {
+      const wave = Math.sin(state.elapsedTime * 2.6 + wx * 0.1 + i) * 2.2;
+      ctx.lineTo(glassX + wx, waterTop + wave);
+    }
+    ctx.lineTo(glassX + glassW, glassY + glassH);
+    ctx.closePath();
     ctx.fill();
-  }
 
-  ctx.restore();
+    // Reinforcing metal bands
+    ctx.strokeStyle = "#1c282e";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(t.x, t.y, t.width, t.height);
+    ctx.strokeRect(glassX, glassY, glassW, glassH);
+
+    // Top rim cap
+    ctx.fillStyle = "#4d6b78";
+    ctx.fillRect(t.x - 6, t.y - 6, t.width + 12, 8);
+
+    // Small label plaque
+    ctx.fillStyle = "#e8d29c";
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.fillText(t.label, t.x + t.width * 0.5, t.y + 12);
+
+    ctx.restore();
+  }
 }
 
 function drawCrate(ctx, x, y, size) {
   ctx.save();
   ctx.fillStyle = "#694524";
   ctx.fillRect(x, y, size, size);
-  ctx.strokeStyle = "#362211";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = "#332010";
+  ctx.lineWidth = 2.5;
   ctx.strokeRect(x, y, size, size);
   ctx.beginPath();
   ctx.moveTo(x, y);
@@ -652,43 +952,62 @@ function drawCrate(ctx, x, y, size) {
   ctx.restore();
 }
 
-function drawWheatCluster(ctx, baseX, baseY, count) {
-  const { COLORS } = GAME_CONFIG;
+function drawGrainSack(ctx, x, y) {
   ctx.save();
-  for (let i = 0; i < count; i += 1) {
-    const offsetX = (i - count * 0.5) * 9;
-    const h = 38 + (i % 3) * 12;
-    const sway = Math.sin(state.elapsedTime * 1.6 + baseX * 0.02 + i * 0.7) * 5;
-
-    ctx.strokeStyle = i % 2 === 0 ? COLORS.WHEAT_LIGHT : COLORS.WHEAT_DARK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(baseX + offsetX, baseY);
-    ctx.quadraticCurveTo(baseX + offsetX + sway * 0.5, baseY - h * 0.5, baseX + offsetX + sway, baseY - h);
-    ctx.stroke();
-
-    // Wheat head
-    ctx.fillStyle = COLORS.WHEAT_LIGHT;
-    ctx.beginPath();
-    ctx.ellipse(baseX + offsetX + sway, baseY - h, 3, 7, 0.25, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.fillStyle = "#a88d61";
+  ctx.beginPath();
+  ctx.ellipse(x, y, 12, 16, 0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#5c4a2e";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  // Tied top
+  ctx.fillStyle = "#7a613a";
+  ctx.fillRect(x - 5, y - 18, 10, 4);
   ctx.restore();
 }
 
-function drawAgriculturalDecor(ctx, width) {
-  // Crates resting on the wooden platforms
-  drawCrate(ctx, 72, 480, 42);
-  drawCrate(ctx, 118, 492, 30);
-  drawCrate(ctx, 1085, 480, 42);
+function drawLantern(ctx, x, y) {
+  const pulse = 0.72 + Math.sin(state.elapsedTime * 3.1 + x * 0.05) * 0.14;
+  ctx.save();
+  // Soft glow
+  const glow = ctx.createRadialGradient(x, y + 10, 2, x, y + 10, 34);
+  glow.addColorStop(0, `rgba(255, 210, 110, ${(0.34 * pulse).toFixed(2)})`);
+  glow.addColorStop(1, "rgba(255, 210, 110, 0)");
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, y + 10, 34, 0, Math.PI * 2);
+  ctx.fill();
 
-  // Swaying wheat clusters along foreground
-  drawWheatCluster(ctx, 355, 535, 6);
-  drawWheatCluster(ctx, 435, 540, 5);
-  drawWheatCluster(ctx, 765, 540, 5);
-  drawWheatCluster(ctx, 845, 535, 6);
-  drawWheatCluster(ctx, width - 55, 540, 5);
-  drawWheatCluster(ctx, 38, 542, 4);
+  // Hook & body
+  ctx.strokeStyle = "#33271d";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y + 6);
+  ctx.stroke();
+  ctx.fillStyle = "#f7cf72";
+  ctx.fillRect(x - 4, y + 6, 8, 10);
+  ctx.strokeRect(x - 4, y + 6, 8, 10);
+  ctx.restore();
+}
+
+function drawEnvironmentDetails(ctx) {
+  // Crates & sacks resting on terraced platforms
+  drawCrate(ctx, 110, 448, 32);
+  drawCrate(ctx, 146, 456, 24);
+  drawCrate(ctx, 1020, 448, 32);
+  drawCrate(ctx, 260, 240, 28);
+  drawCrate(ctx, 908, 240, 28);
+
+  drawGrainSack(ctx, 505, 358);
+  drawGrainSack(ctx, 526, 360);
+  drawGrainSack(ctx, 680, 358);
+
+  // Hanging lanterns under platforms
+  for (let i = 0; i < WORLD.lanterns.length; i += 1) {
+    drawLantern(ctx, WORLD.lanterns[i].x, WORLD.lanterns[i].y);
+  }
 }
 
 function drawAmbientParticles(ctx) {
@@ -703,26 +1022,29 @@ function drawAmbientParticles(ctx) {
   ctx.restore();
 }
 
-function drawPlayingPlaceholder(ctx, width, height) {
+/**
+ * Draws subtle terrace level indicators when viewing the playing screen.
+ */
+function drawLevelMarkers(ctx) {
+  const markers = [
+    { label: "L5", y: 173 },
+    { label: "L4", y: 279 },
+    { label: "L3", y: 386 },
+    { label: "L2", y: 492 },
+    { label: "L1", y: 604 },
+  ];
   ctx.save();
-  ctx.fillStyle = "rgba(18, 13, 8, 0.58)";
-  ctx.fillRect(0, 0, width, height);
-
-  ctx.textAlign = "center";
+  ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#f7d88b";
-  ctx.font = '600 36px Georgia, "Palatino Linotype", serif';
-  ctx.fillText("Gameplay Area Ready", width * 0.5, height * 0.45);
-
-  ctx.fillStyle = "#c9b594";
-  ctx.font = '400 18px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText("Level 1 puzzle mechanics will be built here next.", width * 0.5, height * 0.53);
+  for (let i = 0; i < markers.length; i += 1) {
+    const m = markers[i];
+    ctx.fillStyle = "rgba(229, 185, 92, 0.72)";
+    ctx.fillText(m.label, 14, m.y);
+  }
   ctx.restore();
 }
 
-/**
- * Safely stops the game loop on teardown.
- */
 function stopGame() {
   state.isRunning = false;
   if (state.rafId !== null) {
@@ -731,6 +1053,10 @@ function stopGame() {
   }
   window.removeEventListener("resize", handleResize);
 }
+
+// Expose world definitions and collision helper for future gameplay modules.
+window.GRANARY_WORLD = WORLD;
+window.getSolidCollisions = getSolidCollisions;
 
 window.addEventListener("DOMContentLoaded", initGame);
 window.addEventListener("beforeunload", stopGame);
