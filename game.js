@@ -1514,6 +1514,18 @@ function initMenuUI() {
     victoryDelivered: document.getElementById("victoryDelivered"),
     nextLevelBtn: document.getElementById("nextLevelBtn"),
     playAgainBtn: document.getElementById("playAgainBtn"),
+    gameHud: document.getElementById("gameHud"),
+    hudLevel: document.getElementById("hudLevel"),
+    hudScore: document.getElementById("hudScore"),
+    hudDelivered: document.getElementById("hudDelivered"),
+    hudProgressFill: document.getElementById("hudProgressFill"),
+    hudStatus: document.getElementById("hudStatus"),
+    pauseBtn: document.getElementById("pauseBtn"),
+    restartBtn: document.getElementById("restartBtn"),
+    pauseModal: document.getElementById("pauseModal"),
+    resumeBtn: document.getElementById("resumeBtn"),
+    pauseRestartBtn: document.getElementById("pauseRestartBtn"),
+    pauseMenuBtn: document.getElementById("pauseMenuBtn"),
     backToMenuBtn: document.getElementById("backToMenuBtn"),
   };
 
@@ -1528,6 +1540,21 @@ function initMenuUI() {
   }
   if (state.dom.playAgainBtn) {
     state.dom.playAgainBtn.addEventListener("click", handlePlayAgainClick);
+  }
+  if (state.dom.pauseBtn) {
+    state.dom.pauseBtn.addEventListener("click", handlePauseToggle);
+  }
+  if (state.dom.resumeBtn) {
+    state.dom.resumeBtn.addEventListener("click", handleResumeClick);
+  }
+  if (state.dom.restartBtn) {
+    state.dom.restartBtn.addEventListener("click", handleRestartClick);
+  }
+  if (state.dom.pauseRestartBtn) {
+    state.dom.pauseRestartBtn.addEventListener("click", handleRestartClick);
+  }
+  if (state.dom.pauseMenuBtn) {
+    state.dom.pauseMenuBtn.addEventListener("click", handleBackToMenu);
   }
   if (state.dom.instructionsBtn) {
     state.dom.instructionsBtn.addEventListener("click", handleInstructionsOpen);
@@ -1550,6 +1577,39 @@ function initMenuUI() {
   }
 }
 
+function updateHudDOM() {
+  if (!state.dom.gameHud) {
+    return;
+  }
+  const showHud = state.screen === "playing" || state.screen === "paused";
+  state.dom.gameHud.classList.toggle("hidden", !showHud);
+
+  if (state.dom.hudLevel) {
+    state.dom.hudLevel.textContent = String(state.currentLevel);
+  }
+  if (state.dom.hudScore) {
+    state.dom.hudScore.textContent = String(state.score);
+  }
+  if (state.dom.hudDelivered) {
+    state.dom.hudDelivered.textContent = `${state.deliveredCount} / ${state.targetDeliveries}`;
+  }
+  if (state.dom.hudProgressFill) {
+    const pct = Math.max(0, Math.min(100, (state.deliveredCount / state.targetDeliveries) * 100));
+    state.dom.hudProgressFill.style.width = `${pct}%`;
+  }
+  if (state.dom.hudStatus) {
+    state.dom.hudStatus.textContent =
+      state.screen === "paused"
+        ? "Game Paused"
+        : state.currentLevel === 1
+          ? `Deliver ${state.targetDeliveries} parcels to West Cistern`
+          : `Deliver ${state.targetDeliveries} parcels to Upper Cisterns`;
+  }
+  if (state.dom.pauseBtn) {
+    state.dom.pauseBtn.textContent = state.screen === "paused" ? "Resume" : "Pause";
+  }
+}
+
 function handlePlayClick() {
   playUiTone(620);
   loadLevel1();
@@ -1560,12 +1620,13 @@ function handlePlayClick() {
   if (state.dom.instructionsModal) {
     state.dom.instructionsModal.classList.add("hidden");
   }
+  if (state.dom.pauseModal) {
+    state.dom.pauseModal.classList.add("hidden");
+  }
   if (state.dom.levelIntroModal) {
     state.dom.levelIntroModal.classList.remove("hidden");
   }
-  if (state.dom.backToMenuBtn) {
-    state.dom.backToMenuBtn.classList.remove("hidden");
-  }
+  updateHudDOM();
 }
 
 function handleStartLevelClick() {
@@ -1574,6 +1635,42 @@ function handleStartLevelClick() {
   if (state.dom.levelIntroModal) {
     state.dom.levelIntroModal.classList.add("hidden");
   }
+  updateHudDOM();
+}
+
+function handlePauseToggle() {
+  if (state.screen === "playing") {
+    playUiTone(440);
+    state.screen = "paused";
+    if (state.dom.pauseModal) {
+      state.dom.pauseModal.classList.remove("hidden");
+    }
+    updateHudDOM();
+  } else if (state.screen === "paused") {
+    handleResumeClick();
+  }
+}
+
+function handleResumeClick() {
+  playUiTone(580);
+  state.screen = "playing";
+  if (state.dom.pauseModal) {
+    state.dom.pauseModal.classList.add("hidden");
+  }
+  updateHudDOM();
+}
+
+function handleRestartClick() {
+  playUiTone(520);
+  if (state.dom.pauseModal) {
+    state.dom.pauseModal.classList.add("hidden");
+  }
+  if (state.dom.victoryModal) {
+    state.dom.victoryModal.classList.add("hidden");
+  }
+  loadLevel(state.currentLevel);
+  state.screen = "playing";
+  updateHudDOM();
 }
 
 function handleBackToMenu() {
@@ -1588,9 +1685,10 @@ function handleBackToMenu() {
   if (state.dom.victoryModal) {
     state.dom.victoryModal.classList.add("hidden");
   }
-  if (state.dom.backToMenuBtn) {
-    state.dom.backToMenuBtn.classList.add("hidden");
+  if (state.dom.pauseModal) {
+    state.dom.pauseModal.classList.add("hidden");
   }
+  updateHudDOM();
 }
 
 function showVictoryScreen() {
@@ -1622,6 +1720,7 @@ function showVictoryScreen() {
   if (state.dom.victoryModal) {
     state.dom.victoryModal.classList.remove("hidden");
   }
+  updateHudDOM();
 }
 
 function handleNextLevelClick() {
@@ -1631,6 +1730,7 @@ function handleNextLevelClick() {
   }
   loadLevel(2);
   state.screen = "playing";
+  updateHudDOM();
 }
 
 function handlePlayAgainClick() {
@@ -1640,6 +1740,7 @@ function handlePlayAgainClick() {
   }
   loadLevel(state.currentLevel);
   state.screen = "playing";
+  updateHudDOM();
 }
 
 function handleInstructionsOpen() {
@@ -1876,6 +1977,10 @@ function gameLoop(timestamp) {
 }
 
 function update(deltaTime) {
+  if (state.screen === "paused") {
+    return;
+  }
+
   const { WIDTH, HEIGHT } = GAME_CONFIG;
   for (let i = 0; i < state.particles.length; i += 1) {
     const p = state.particles[i];
@@ -1997,6 +2102,7 @@ function update(deltaTime) {
       // Remove delivered parcel
       state.waterParcels.splice(i, 1);
       i -= 1;
+      updateHudDOM();
       if (state.deliveredCount >= state.targetDeliveries) {
         showVictoryScreen();
       }
@@ -2026,9 +2132,8 @@ function render(ctx) {
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
-  if (state.screen === "playing" || state.screen === "victory") {
+  if (state.screen === "playing" || state.screen === "paused" || state.screen === "victory") {
     drawLevelMarkers(ctx);
-    drawLevelHUD(ctx);
     if (state.screen === "playing") {
       drawControlGuide(ctx);
     }

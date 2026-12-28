@@ -92,10 +92,49 @@
         </div>
       </div>
 
-      <!-- Playing State Return Button -->
-      <button id="backToMenuBtn" class="hud-back-btn hidden" type="button">
-        &#8592; Main Menu
-      </button>
+      <!-- In-Game HUD Interface -->
+      <header id="gameHud" class="game-hud hidden" aria-label="Game HUD">
+        <div class="hud-stats">
+          <div class="hud-pill">
+            <span class="hud-label">LEVEL</span>
+            <span id="hudLevel" class="hud-value">1</span>
+          </div>
+          <div class="hud-pill">
+            <span class="hud-label">SCORE</span>
+            <span id="hudScore" class="hud-value">0</span>
+          </div>
+          <div class="hud-pill hud-progress-wrap">
+            <div class="hud-progress-row">
+              <span class="hud-label">WATER</span>
+              <span id="hudDelivered" class="hud-value hud-water">0 / 5</span>
+            </div>
+            <div class="hud-progress-track" aria-hidden="true">
+              <div id="hudProgressFill" class="hud-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <span id="hudStatus" class="hud-status">Deliver 5 parcels to West Cistern</span>
+        </div>
+
+        <div class="hud-actions">
+          <button id="pauseBtn" class="hud-action-btn" type="button">Pause</button>
+          <button id="restartBtn" class="hud-action-btn" type="button">Restart</button>
+          <button id="backToMenuBtn" class="hud-action-btn hud-action-subtle" type="button">Main Menu</button>
+        </div>
+      </header>
+
+      <!-- Pause Overlay -->
+      <div id="pauseModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-panel" style="text-align: center; max-width: 380px;">
+          <div class="menu-badge">PAUSED</div>
+          <h2 id="pauseTitle" class="modal-title">Game Paused</h2>
+          <p class="menu-subtitle" style="margin-bottom: 20px;">Adjust your strategy or resume pumping water.</p>
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <button id="resumeBtn" class="menu-btn menu-btn-primary" type="button">Resume</button>
+            <button id="pauseRestartBtn" class="menu-btn menu-btn-secondary" type="button">Restart Level</button>
+            <button id="pauseMenuBtn" class="menu-btn menu-btn-secondary" type="button">Main Menu</button>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 

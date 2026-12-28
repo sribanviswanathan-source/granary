@@ -314,30 +314,120 @@ body {
   margin: 0 auto;
 }
 
-/* Back to Menu HUD Button */
-.hud-back-btn {
+/* In-Game HUD Bar */
+.game-hud {
   position: absolute;
-  top: 16px;
-  left: 16px;
+  top: 0;
+  left: 0;
+  right: 0;
   z-index: 15;
-  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, rgba(16, 12, 8, 0.9) 0%, rgba(16, 12, 8, 0.68) 100%);
+  border-bottom: 1px solid rgba(229, 185, 92, 0.35);
+  backdrop-filter: blur(4px);
+}
+
+.game-hud.hidden {
+  display: none;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.hud-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.hud-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-wheat-bright);
+}
+
+.hud-water {
+  color: #63d2f2;
+}
+
+.hud-progress-wrap {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 120px;
+}
+
+.hud-progress-row {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+
+.hud-progress-track {
+  width: 120px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.hud-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2488b5 0%, #63d2f2 100%);
+  transition: width 0.2s ease;
+}
+
+.hud-status {
+  font-size: 12px;
+  color: #d9c8a9;
+  white-space: nowrap;
+}
+
+.hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hud-action-btn {
+  padding: 6px 12px;
   border-radius: 6px;
   border: 1px solid rgba(229, 185, 92, 0.45);
-  background: rgba(24, 18, 12, 0.82);
+  background: rgba(42, 31, 20, 0.88);
   color: var(--accent-wheat-bright);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
-.hud-back-btn:hover {
+.hud-action-btn:hover {
   transform: translateY(-1px);
-  background: rgba(44, 33, 20, 0.94);
+  background: rgba(66, 48, 29, 0.96);
   border-color: var(--accent-wheat);
 }
 
-.hud-back-btn.hidden {
-  display: none;
+.hud-action-subtle {
+  color: var(--text-muted);
+  border-color: rgba(166, 149, 120, 0.35);
 }
