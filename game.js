@@ -1305,13 +1305,16 @@ const LEVEL_1_CONFIG = Object.freeze({
 
 /**
  * Dedicated Level 2 configuration loaded seamlessly via "Next Level".
+ * Features 4 screw-pumps, 8 angled bumper walls, 2 clogged hoppers,
+ * and an 8-parcel water delivery target across multiple connected routes.
  */
 const LEVEL_2_CONFIG = Object.freeze({
   number: 2,
   name: "Twin Terrace Cascade",
-  targetDeliveries: 6,
-  parcelCount: 6,
+  targetDeliveries: 8,
+  parcelCount: 8,
   screws: [
+    // Route A: Collection tank -> Level 2 -> Level 3
     {
       x: 162,
       y: 556,
@@ -1319,7 +1322,7 @@ const LEVEL_2_CONFIG = Object.freeze({
       endY: 468,
       radius: 17,
       rotationSpeed: 4.8,
-      liftSpeed: 130,
+      liftSpeed: 132,
       label: "LOWER PUMP",
     },
     {
@@ -1329,9 +1332,10 @@ const LEVEL_2_CONFIG = Object.freeze({
       endY: 364,
       radius: 17,
       rotationSpeed: 5.2,
-      liftSpeed: 138,
-      label: "MID PUMP",
+      liftSpeed: 140,
+      label: "MID-WEST PUMP",
     },
+    // Route B: Level 3 -> Upper West Cistern
     {
       x: 505,
       y: 364,
@@ -1339,15 +1343,30 @@ const LEVEL_2_CONFIG = Object.freeze({
       endY: 160,
       radius: 18,
       rotationSpeed: 5.8,
-      liftSpeed: 148,
-      label: "UPPER PUMP",
+      liftSpeed: 152,
+      label: "UPPER-WEST PUMP",
+    },
+    // Alternative Route C: Level 3 -> Level 4 -> Upper East Cistern
+    {
+      x: 695,
+      y: 364,
+      endX: 940,
+      endY: 160,
+      radius: 18,
+      rotationSpeed: 5.6,
+      liftSpeed: 150,
+      label: "UPPER-EAST PUMP",
     },
   ],
   bumpers: [
     { x1: 215, y1: 230, x2: 335, y2: 262, thickness: 14, material: "metal", restitution: 0.78 },
     { x1: 865, y1: 262, x2: 985, y2: 224, thickness: 14, material: "metal", restitution: 0.78 },
     { x1: 375, y1: 336, x2: 495, y2: 368, thickness: 15, material: "wood", restitution: 0.68 },
+    { x1: 705, y1: 368, x2: 830, y2: 326, thickness: 15, material: "wood", restitution: 0.68 },
     { x1: 225, y1: 448, x2: 345, y2: 416, thickness: 14, material: "metal", restitution: 0.75 },
+    { x1: 855, y1: 418, x2: 975, y2: 454, thickness: 14, material: "wood", restitution: 0.7 },
+    { x1: 540, y1: 245, x2: 660, y2: 270, thickness: 13, material: "metal", restitution: 0.76 },
+    { x1: 445, y1: 520, x2: 565, y2: 492, thickness: 13, material: "wood", restitution: 0.72 },
   ],
   hoppers: [
     { x: 245, y: 224, width: 58, height: 44, label: "CLOGGED" },
@@ -1898,15 +1917,25 @@ function update(deltaTime) {
       }
     }
 
-    // Check successful delivery into the upper West Cistern
-    const targetCistern = WORLD.cisterns[0];
-    if (
-      state.screen === "playing" &&
-      parcel.x > targetCistern.x &&
-      parcel.x < targetCistern.x + targetCistern.width &&
-      parcel.y > targetCistern.y &&
-      parcel.y < targetCistern.y + targetCistern.height
-    ) {
+    // Check successful delivery into the upper cistern(s)
+    // Level 1 targets West Cistern; Level 2 allows both West & East Cisterns
+    let delivered = false;
+    const cisternCount = state.currentLevel === 2 ? WORLD.cisterns.length : 1;
+    for (let cIdx = 0; cIdx < cisternCount; cIdx += 1) {
+      const cistern = WORLD.cisterns[cIdx];
+      if (
+        state.screen === "playing" &&
+        parcel.x > cistern.x &&
+        parcel.x < cistern.x + cistern.width &&
+        parcel.y > cistern.y &&
+        parcel.y < cistern.y + cistern.height
+      ) {
+        delivered = true;
+        break;
+      }
+    }
+
+    if (delivered) {
       state.deliveredCount += 1;
       state.score += 150;
       spawnSplash(parcel.x, parcel.y, 10);
