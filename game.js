@@ -1121,7 +1121,7 @@ const state = {
   rafId: null,
   lastTimestamp: 0,
   elapsedTime: 0,
-  screen: "menu", // "menu" | "playing"
+  screen: GAME_STATES.MENU, // MENU | INSTRUCTIONS | PLAYING | PAUSED | LEVEL_COMPLETE | GAME_OVER
   soundEnabled: true,
   audioCtx: null,
   dom: {},
@@ -1429,6 +1429,18 @@ const LEVEL_2_CONFIG = Object.freeze({
 });
 
 /**
+ * Formal game state machine constants.
+ */
+const GAME_STATES = Object.freeze({
+  MENU: "MENU",
+  INSTRUCTIONS: "INSTRUCTIONS",
+  PLAYING: "PLAYING",
+  PAUSED: "PAUSED",
+  LEVEL_COMPLETE: "LEVEL_COMPLETE",
+  GAME_OVER: "GAME_OVER",
+});
+
+/**
  * Generates static background stars and floating golden chaff particles.
  */
 function initDecorData() {
@@ -1581,7 +1593,7 @@ function updateHudDOM() {
   if (!state.dom.gameHud) {
     return;
   }
-  const showHud = state.screen === "playing" || state.screen === "paused";
+  const showHud = state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED;
   state.dom.gameHud.classList.toggle("hidden", !showHud);
 
   if (state.dom.hudLevel) {
@@ -1599,21 +1611,47 @@ function updateHudDOM() {
   }
   if (state.dom.hudStatus) {
     state.dom.hudStatus.textContent =
-      state.screen === "paused"
+      state.screen === GAME_STATES.PAUSED
         ? "Game Paused"
         : state.currentLevel === 1
           ? `Deliver ${state.targetDeliveries} parcels to West Cistern`
           : `Deliver ${state.targetDeliveries} parcels to Upper Cisterns`;
   }
   if (state.dom.pauseBtn) {
-    state.dom.pauseBtn.textContent = state.screen === "paused" ? "Resume" : "Pause";
+    state.dom.pauseBtn.textContent = state.screen === GAME_STATES.PAUSED ? "Resume" : "Pause";
   }
+}
+
+/**
+ * Centralized state transition helper ensuring overlays stay in sync.
+ * @param {string} nextState
+ */
+function setGameState(nextState) {
+  state.screen = nextState;
+
+  if (state.dom.mainMenu) {
+    state.dom.mainMenu.classList.toggle("hidden", nextState !== GAME_STATES.MENU);
+  }
+  if (state.dom.instructionsModal) {
+    state.dom.instructionsModal.classList.toggle("hidden", nextState !== GAME_STATES.INSTRUCTIONS);
+  }
+  if (state.dom.pauseModal) {
+    state.dom.pauseModal.classList.toggle("hidden", nextState !== GAME_STATES.PAUSED);
+  }
+  if (state.dom.victoryModal) {
+    const showVictory = nextState === GAME_STATES.LEVEL_COMPLETE || nextState === GAME_STATES.GAME_OVER;
+    state.dom.victoryModal.classList.toggle("hidden", !showVictory);
+  }
+
+  updateHudDOM();
 }
 
 function handlePlayClick() {
   playUiTone(620);
   loadLevel1();
-  state.screen = "levelIntro";
+  if (state.dom.levelIntroModal) {
+    state.dom.levelIntroModal.classList.remove("hidden");
+  }
   if (state.dom.mainMenu) {
     state.dom.mainMenu.classList.add("hidden");
   }
@@ -1623,84 +1661,58 @@ function handlePlayClick() {
   if (state.dom.pauseModal) {
     state.dom.pauseModal.classList.add("hidden");
   }
-  if (state.dom.levelIntroModal) {
-    state.dom.levelIntroModal.classList.remove("hidden");
-  }
+  state.screen = "levelIntro";
   updateHudDOM();
 }
 
 function handleStartLevelClick() {
   playUiTone(680);
-  state.screen = "playing";
   if (state.dom.levelIntroModal) {
     state.dom.levelIntroModal.classList.add("hidden");
   }
-  updateHudDOM();
+  setGameState(GAME_STATES.PLAYING);
 }
 
 function handlePauseToggle() {
-  if (state.screen === "playing") {
+  if (state.screen === GAME_STATES.PLAYING) {
     playUiTone(440);
-    state.screen = "paused";
-    if (state.dom.pauseModal) {
-      state.dom.pauseModal.classList.remove("hidden");
-    }
-    updateHudDOM();
-  } else if (state.screen === "paused") {
+    setGameState(GAME_STATES.PAUSED);
+  } else if (state.screen === GAME_STATES.PAUSED) {
     handleResumeClick();
   }
 }
 
 function handleResumeClick() {
   playUiTone(580);
-  state.screen = "playing";
-  if (state.dom.pauseModal) {
-    state.dom.pauseModal.classList.add("hidden");
-  }
-  updateHudDOM();
+  setGameState(GAME_STATES.PLAYING);
 }
 
 function handleRestartClick() {
   playUiTone(520);
-  if (state.dom.pauseModal) {
-    state.dom.pauseModal.classList.add("hidden");
-  }
-  if (state.dom.victoryModal) {
-    state.dom.victoryModal.classList.add("hidden");
-  }
   loadLevel(state.currentLevel);
-  state.screen = "playing";
-  updateHudDOM();
+  setGameState(GAME_STATES.PLAYING);
 }
 
 function handleBackToMenu() {
   playUiTone(440);
-  state.screen = "menu";
-  if (state.dom.mainMenu) {
-    state.dom.mainMenu.classList.remove("hidden");
-  }
   if (state.dom.levelIntroModal) {
     state.dom.levelIntroModal.classList.add("hidden");
   }
-  if (state.dom.victoryModal) {
-    state.dom.victoryModal.classList.add("hidden");
-  }
-  if (state.dom.pauseModal) {
-    state.dom.pauseModal.classList.add("hidden");
-  }
-  updateHudDOM();
+  setGameState(GAME_STATES.MENU);
 }
 
 function showVictoryScreen() {
-  state.screen = "victory";
   state.levelComplete = true;
   state.score += 250; // Level completion bonus
+  const isFinalLevel = state.currentLevel >= 2;
 
   if (state.dom.victoryBadge) {
-    state.dom.victoryBadge.textContent = `LEVEL ${state.currentLevel}`;
+    state.dom.victoryBadge.textContent = isFinalLevel ? "FINAL VICTORY" : `LEVEL ${state.currentLevel}`;
   }
   if (state.dom.victoryTitle) {
-    state.dom.victoryTitle.textContent = `LEVEL ${state.currentLevel} COMPLETED!`;
+    state.dom.victoryTitle.textContent = isFinalLevel
+      ? "ALL LEVELS COMPLETED!"
+      : `LEVEL ${state.currentLevel} COMPLETED!`;
   }
   if (state.dom.victoryScore) {
     state.dom.victoryScore.textContent = String(state.score);
@@ -1709,52 +1721,41 @@ function showVictoryScreen() {
     state.dom.victoryDelivered.textContent = `${state.deliveredCount} / ${state.targetDeliveries}`;
   }
   if (state.dom.victoryMessage) {
-    state.dom.victoryMessage.textContent =
-      state.currentLevel === 1
-        ? "All 5 water parcels reached the West Cistern! Ready for Level 2?"
-        : "Great engineering! All water parcels reached the upper cistern.";
+    state.dom.victoryMessage.textContent = isFinalLevel
+      ? "Master engineer! You delivered water through every terrace of Granary Archimedes."
+      : "All 5 water parcels reached the West Cistern! Ready for Level 2?";
   }
   if (state.dom.nextLevelBtn) {
-    state.dom.nextLevelBtn.style.display = state.currentLevel === 1 ? "inline-flex" : "none";
+    state.dom.nextLevelBtn.style.display = isFinalLevel ? "none" : "inline-flex";
   }
-  if (state.dom.victoryModal) {
-    state.dom.victoryModal.classList.remove("hidden");
-  }
-  updateHudDOM();
+
+  setGameState(isFinalLevel ? GAME_STATES.GAME_OVER : GAME_STATES.LEVEL_COMPLETE);
 }
 
 function handleNextLevelClick() {
   playUiTone(680);
-  if (state.dom.victoryModal) {
-    state.dom.victoryModal.classList.add("hidden");
-  }
   loadLevel(2);
-  state.screen = "playing";
-  updateHudDOM();
+  setGameState(GAME_STATES.PLAYING);
 }
 
 function handlePlayAgainClick() {
   playUiTone(560);
-  if (state.dom.victoryModal) {
-    state.dom.victoryModal.classList.add("hidden");
+  if (state.screen === GAME_STATES.GAME_OVER) {
+    loadLevel1();
+  } else {
+    loadLevel(state.currentLevel);
   }
-  loadLevel(state.currentLevel);
-  state.screen = "playing";
-  updateHudDOM();
+  setGameState(GAME_STATES.PLAYING);
 }
 
 function handleInstructionsOpen() {
   playUiTone(520);
-  if (state.dom.instructionsModal) {
-    state.dom.instructionsModal.classList.remove("hidden");
-  }
+  setGameState(GAME_STATES.INSTRUCTIONS);
 }
 
 function handleInstructionsClose() {
   playUiTone(420);
-  if (state.dom.instructionsModal) {
-    state.dom.instructionsModal.classList.add("hidden");
-  }
+  setGameState(GAME_STATES.MENU);
 }
 
 function handleSoundToggle() {
@@ -1846,7 +1847,7 @@ function initInput() {
   }
 
   state.canvas.addEventListener("mousedown", (event) => {
-    if (state.screen !== "playing") {
+    if (state.screen !== GAME_STATES.PLAYING) {
       return;
     }
     const pos = getCanvasMousePos(event);
@@ -1864,7 +1865,7 @@ function initInput() {
   });
 
   state.canvas.addEventListener("mousemove", (event) => {
-    if (state.screen !== "playing") {
+    if (state.screen !== GAME_STATES.PLAYING) {
       state.hoveredScrew = null;
       state.canvas.style.cursor = "default";
       return;
@@ -1897,7 +1898,7 @@ function initInput() {
   state.canvas.addEventListener("mouseleave", endDrag);
 
   window.addEventListener("keydown", (event) => {
-    if (state.screen !== "playing") {
+    if (state.screen !== GAME_STATES.PLAYING) {
       return;
     }
 
@@ -1977,7 +1978,7 @@ function gameLoop(timestamp) {
 }
 
 function update(deltaTime) {
-  if (state.screen === "paused") {
+  if (state.screen === GAME_STATES.PAUSED) {
     return;
   }
 
@@ -1997,7 +1998,7 @@ function update(deltaTime) {
   }
 
   // Manual keyboard rotation of the selected screw-pump (A / D)
-  if (state.screen === "playing" && state.selectedScrew) {
+  if (state.screen === GAME_STATES.PLAYING && state.selectedScrew) {
     const manualRotateSpeed = 1.85; // radians per second
     if (state.keys.rotateLeft && !state.keys.rotateRight) {
       state.selectedScrew.setAlignmentAngle(state.selectedScrew.angle - manualRotateSpeed * deltaTime);
@@ -2038,8 +2039,8 @@ function update(deltaTime) {
     }
   }
 
-  // Continuous animated water celebration effect on victory screen
-  if (state.screen === "victory") {
+  // Continuous animated water celebration effect on victory / final completion screen
+  if (state.screen === GAME_STATES.LEVEL_COMPLETE || state.screen === GAME_STATES.GAME_OVER) {
     state.celebrationTimer += deltaTime;
     if (state.celebrationTimer >= 0.16) {
       state.celebrationTimer = 0;
@@ -2083,7 +2084,7 @@ function update(deltaTime) {
     for (let cIdx = 0; cIdx < cisternCount; cIdx += 1) {
       const cistern = WORLD.cisterns[cIdx];
       if (
-        state.screen === "playing" &&
+        state.screen === GAME_STATES.PLAYING &&
         parcel.x > cistern.x &&
         parcel.x < cistern.x + cistern.width &&
         parcel.y > cistern.y &&
@@ -2132,9 +2133,14 @@ function render(ctx) {
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
-  if (state.screen === "playing" || state.screen === "paused" || state.screen === "victory") {
+  if (
+    state.screen === GAME_STATES.PLAYING ||
+    state.screen === GAME_STATES.PAUSED ||
+    state.screen === GAME_STATES.LEVEL_COMPLETE ||
+    state.screen === GAME_STATES.GAME_OVER
+  ) {
     drawLevelMarkers(ctx);
-    if (state.screen === "playing") {
+    if (state.screen === GAME_STATES.PLAYING) {
       drawControlGuide(ctx);
     }
   }
@@ -2662,8 +2668,8 @@ function drawScrews(ctx) {
 }
 
 function drawWaterParcels(ctx) {
-  // Continuous animated water celebration effect on victory screen
-  if (state.screen === "victory") {
+  // Continuous animated water celebration effect on victory / final completion screen
+  if (state.screen === GAME_STATES.LEVEL_COMPLETE || state.screen === GAME_STATES.GAME_OVER) {
     state.celebrationTimer += deltaTime;
     if (state.celebrationTimer >= 0.16) {
       state.celebrationTimer = 0;
