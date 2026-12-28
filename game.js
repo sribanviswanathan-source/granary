@@ -270,6 +270,131 @@ const WORLD = {
 };
 
 /**
+ * Represents a clogged auger hopper that blocks water parcels from incorrect pathways.
+ */
+class CloggedHopper {
+  /**
+   * @param {{x: number, y: number, width?: number, height?: number, label?: string}} config
+   */
+  constructor({ x, y, width = 58, height = 44, label = "CLOGGED" }) {
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
+    this.label = label;
+    this.augerAngle = 0;
+    this.blockedFlash = 0;
+  }
+
+  /**
+   * Animates the jammed auger jitter and decays the blocked warning flash.
+   * @param {number} deltaTime
+   * @param {number} elapsedTime
+   */
+  update(deltaTime, elapsedTime) {
+    // Jammed back-and-forth stutter rotation
+    this.augerAngle = Math.sin(elapsedTime * 5.2 + this.x * 0.03) * 0.25;
+    if (this.blockedFlash > 0) {
+      this.blockedFlash = Math.max(0, this.blockedFlash - deltaTime * 3.0);
+    }
+  }
+
+  /**
+   * Blocks and rebounds a WaterParcel encountering this hopper.
+   * @param {WaterParcel} parcel
+   * @returns {boolean}
+   */
+  resolveCollision(parcel) {
+    const hit = resolveCircleVsAABB(parcel, this, 0.52);
+    if (hit) {
+      this.blockedFlash = 1;
+      spawnBounceRipple(parcel.x, parcel.y);
+      spawnSplash(parcel.x, parcel.y, 4);
+    }
+    return hit;
+  }
+
+  /**
+   * Renders the metal container, jammed auger detail, and warning indicator.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} elapsedTime
+   */
+  draw(ctx, elapsedTime) {
+    ctx.save();
+
+    if (this.blockedFlash > 0) {
+      ctx.shadowColor = "#ff5c45";
+      ctx.shadowBlur = 16 * this.blockedFlash;
+    }
+
+    // Metal hopper container body
+    const bodyGrad = ctx.createLinearGradient(this.x, 0, this.x + this.width, 0);
+    bodyGrad.addColorStop(0, "#2f3338");
+    bodyGrad.addColorStop(0.45, "#596069");
+    bodyGrad.addColorStop(1, "#26292e");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y, this.width, this.height, 5);
+    ctx.fill();
+
+    // Hazard stripe trim across top lip
+    ctx.fillStyle = this.blockedFlash > 0 ? "#ff6b57" : "#c74432";
+    ctx.fillRect(this.x + 2, this.y + 2, this.width - 4, 7);
+
+    // Cutaway auger window
+    const wx = this.x + 8;
+    const wy = this.y + 13;
+    const ww = this.width - 16;
+    const wh = this.height - 20;
+    ctx.fillStyle = "#16191c";
+    ctx.fillRect(wx, wy, ww, wh);
+
+    // Jammed rotating auger detail
+    ctx.save();
+    ctx.translate(wx + ww * 0.5, wy + wh * 0.5);
+    ctx.rotate(this.augerAngle);
+    ctx.strokeStyle = "#b8904a";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-ww * 0.4, 0);
+    ctx.lineTo(ww * 0.4, 0);
+    for (let sx = -ww * 0.32; sx <= ww * 0.32; sx += 9) {
+      ctx.moveTo(sx, -7);
+      ctx.lineTo(sx + 4, 7);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Border & rivets
+    ctx.strokeStyle = this.blockedFlash > 0 ? "#ff8b78" : "#181a1d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(this.x, this.y, this.width, this.height, 5);
+    ctx.stroke();
+
+    // Pulsing warning light & exclamation badge above hopper
+    const warnPulse = 0.55 + 0.45 * Math.sin(elapsedTime * 6 + this.x * 0.02);
+    const badgeX = this.x + this.width * 0.5;
+    const badgeY = this.y - 10;
+    ctx.fillStyle = this.blockedFlash > 0 ? "#ff3b24" : `rgba(224, 78, 52, ${(0.72 + warnPulse * 0.28).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(badgeX, badgeY, this.blockedFlash > 0 ? 9 : 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#1c120d";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fff5e6";
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("!", badgeX, badgeY + 0.5);
+
+    ctx.restore();
+  }
+}
+
+/**
  * Represents a solid angled bumper wall (metal or wood) that reflects water parcels.
  */
 class AngledBumper {
@@ -971,6 +1096,7 @@ const state = {
   waterParcels: [],
   screws: [],
   bumpers: [],
+  hoppers: [],
   bounceRipples: [],
   splashes: [],
   selectedScrew: null,
@@ -1013,6 +1139,18 @@ function spawnSplash(x, y, count = 5) {
       life: 1,
     });
   }
+}
+
+/**
+ * Initializes four clogged auger hoppers blocking incorrect pathways in the elevator.
+ */
+function initHoppers() {
+  state.hoppers = [
+    new CloggedHopper({ x: 245, y: 224, width: 58, height: 44, label: "CLOGGED" }),
+    new CloggedHopper({ x: 845, y: 224, width: 58, height: 44, label: "CLOGGED" }),
+    new CloggedHopper({ x: 695, y: 330, width: 58, height: 44, label: "CLOGGED" }),
+    new CloggedHopper({ x: 805, y: 436, width: 58, height: 44, label: "CLOGGED" }),
+  ];
 }
 
 /**
@@ -1265,6 +1403,7 @@ function initGame() {
 
   initDecorData();
   initBumpers();
+  initHoppers();
   initScrews();
   initWaterParcels();
   initMenuUI();
@@ -1478,6 +1617,10 @@ function update(deltaTime) {
     state.bumpers[i].update(deltaTime);
   }
 
+  for (let i = 0; i < state.hoppers.length; i += 1) {
+    state.hoppers[i].update(deltaTime, state.elapsedTime);
+  }
+
   for (let i = state.bounceRipples.length - 1; i >= 0; i -= 1) {
     const r = state.bounceRipples[i];
     r.radius += deltaTime * 68;
@@ -1513,6 +1656,11 @@ function update(deltaTime) {
       state.bumpers[k].resolveCollision(parcel);
     }
 
+    // Collide with clogged auger hoppers
+    for (let h = 0; h < state.hoppers.length; h += 1) {
+      state.hoppers[h].resolveCollision(parcel);
+    }
+
     // Collide with static solid platforms when not actively being lifted through a screw
     if (!inScrew) {
       for (let p = 0; p < WORLD.platforms.length; p += 1) {
@@ -1536,6 +1684,7 @@ function render(ctx) {
   drawCisternTanks(ctx);
   drawCollectionTank(ctx);
   drawBumpers(ctx);
+  drawHoppers(ctx);
   drawScrews(ctx);
   drawWaterParcels(ctx);
   drawSplashes(ctx);
@@ -2024,6 +2173,12 @@ function drawCollectionTank(ctx) {
   ctx.restore();
 }
 
+function drawHoppers(ctx) {
+  for (let i = 0; i < state.hoppers.length; i += 1) {
+    state.hoppers[i].draw(ctx, state.elapsedTime);
+  }
+}
+
 function drawBumpers(ctx) {
   for (let i = 0; i < state.bumpers.length; i += 1) {
     state.bumpers[i].draw(ctx);
@@ -2166,6 +2321,7 @@ function stopGame() {
 
 // Expose world definitions, classes, and collision helper for future gameplay modules.
 window.GRANARY_WORLD = WORLD;
+window.CloggedHopper = CloggedHopper;
 window.AngledBumper = AngledBumper;
 window.ArchimedesScrew = ArchimedesScrew;
 window.WaterParcel = WaterParcel;
