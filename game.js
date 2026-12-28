@@ -829,6 +829,82 @@ function getSolidCollisions(rect) {
   return hits;
 }
 
+/**
+ * Resolves circle-vs-AABB collision between a WaterParcel and a solid rectangle.
+ * Handles all four sides and corners cleanly so parcels never get trapped inside objects.
+ * @param {WaterParcel} parcel
+ * @param {{x: number, y: number, width: number, height: number}} box
+ * @param {number} [restitution=0.38]
+ * @returns {boolean} true if a collision was resolved
+ */
+function resolveCircleVsAABB(parcel, box, restitution = 0.38) {
+  const closestX = Math.max(box.x, Math.min(parcel.x, box.x + box.width));
+  const closestY = Math.max(box.y, Math.min(parcel.y, box.y + box.height));
+
+  const dx = parcel.x - closestX;
+  const dy = parcel.y - closestY;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= parcel.radius * parcel.radius) {
+    return false;
+  }
+
+  let nx = 0;
+  let ny = -1;
+  let overlap = 0;
+
+  if (distSq > 0.0001) {
+    const dist = Math.sqrt(distSq);
+    nx = dx / dist;
+    ny = dy / dist;
+    overlap = parcel.radius - dist;
+  } else {
+    // Parcel center is deep inside the box; eject toward the nearest face
+    const leftPen = parcel.x - box.x;
+    const rightPen = box.x + box.width - parcel.x;
+    const topPen = parcel.y - box.y;
+    const bottomPen = box.y + box.height - parcel.y;
+    const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+
+    if (minPen === topPen) {
+      nx = 0;
+      ny = -1;
+      overlap = topPen + parcel.radius;
+    } else if (minPen === bottomPen) {
+      nx = 0;
+      ny = 1;
+      overlap = bottomPen + parcel.radius;
+    } else if (minPen === leftPen) {
+      nx = -1;
+      ny = 0;
+      overlap = leftPen + parcel.radius;
+    } else {
+      nx = 1;
+      ny = 0;
+      overlap = rightPen + parcel.radius;
+    }
+  }
+
+  // Separate circle from solid rectangle
+  parcel.x += nx * overlap;
+  parcel.y += ny * overlap;
+
+  // Reflect velocity only if moving into the surface
+  const vn = parcel.vx * nx + parcel.vy * ny;
+  if (vn < 0) {
+    const bounce = Math.abs(vn) > 22 ? restitution : 0;
+    parcel.vx -= (1 + bounce) * vn * nx;
+    parcel.vy -= (1 + bounce) * vn * ny;
+
+    // Gentle tangential damping when resting on horizontal surfaces
+    if (Math.abs(ny) > 0.7) {
+      parcel.vx *= 0.94;
+    }
+  }
+
+  return true;
+}
+
 const state = {
   canvas: null,
   ctx: null,
@@ -1338,14 +1414,20 @@ function update(deltaTime) {
 
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     const parcel = state.waterParcels[i];
-    for (let j = 0; j < state.screws.length; j += 1) {
-      if (state.screws[j].interactWithParcel(parcel, deltaTime)) {
-        break;
-      }
-    }
+    const inScrew = state.screws.some((screw) => screw.interactWithParcel(parcel, deltaTime));
+
     parcel.update(deltaTime, WORLD.collectionTank);
+
+    // Collide with angled bumper walls (circle vs segment)
     for (let k = 0; k < state.bumpers.length; k += 1) {
       state.bumpers[k].resolveCollision(parcel);
+    }
+
+    // Collide with static solid platforms when not actively being lifted through a screw
+    if (!inScrew) {
+      for (let p = 0; p < WORLD.platforms.length; p += 1) {
+        resolveCircleVsAABB(parcel, WORLD.platforms[p], 0.36);
+      }
     }
   }
 }
