@@ -69,6 +69,29 @@
         </div>
       </div>
 
+      <!-- Level Victory Screen -->
+      <div id="victoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+        <div class="modal-panel" style="text-align: center;">
+          <div id="victoryBadge" class="menu-badge">LEVEL 1</div>
+          <h2 id="victoryTitle" class="modal-title">LEVEL 1 COMPLETED!</h2>
+          <p id="victoryMessage" class="menu-subtitle" style="margin-bottom: 16px;">
+            All water parcels reached the upper cistern. The granary is thriving!
+          </p>
+          <div style="display: flex; justify-content: center; gap: 24px; margin-bottom: 22px; font-size: 15px; color: #f5ebd6;">
+            <div><strong>Score:</strong> <span id="victoryScore" style="color: #f7d88b;">1000</span></div>
+            <div><strong>Delivered:</strong> <span id="victoryDelivered" style="color: #63d2f2;">5 / 5</span></div>
+          </div>
+          <div style="display: flex; gap: 12px; justify-content: center;">
+            <button id="nextLevelBtn" class="menu-btn menu-btn-primary" type="button" style="max-width: 190px;">
+              Next Level
+            </button>
+            <button id="playAgainBtn" class="menu-btn menu-btn-secondary" type="button" style="max-width: 190px;">
+              Play Again
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- Playing State Return Button -->
       <button id="backToMenuBtn" class="hud-back-btn hidden" type="button">
         &#8592; Main Menu

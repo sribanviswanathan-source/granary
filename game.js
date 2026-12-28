@@ -1109,7 +1109,9 @@ const state = {
   currentLevel: 1,
   deliveredCount: 0,
   targetDeliveries: LEVEL_1_CONFIG.targetDeliveries,
+  score: 0,
   levelComplete: false,
+  celebrationTimer: 0,
 };
 
 /**
@@ -1146,22 +1148,42 @@ function spawnSplash(x, y, count = 5) {
 }
 
 /**
- * Loads the dedicated Level 1 configuration (1 tank, 2 screws, 3 bumpers, 1 clogged hopper).
+ * Loads a level configuration cleanly without resetting the entire application.
+ * @param {number} levelNumber
  */
-function loadLevel1() {
-  state.currentLevel = LEVEL_1_CONFIG.number;
+function loadLevel(levelNumber) {
+  const cfg = levelNumber === 2 ? LEVEL_2_CONFIG : LEVEL_1_CONFIG;
+  state.currentLevel = cfg.number;
   state.deliveredCount = 0;
-  state.targetDeliveries = LEVEL_1_CONFIG.targetDeliveries;
+  state.targetDeliveries = cfg.targetDeliveries;
   state.levelComplete = false;
   state.selectedScrew = null;
   state.isDraggingScrew = false;
   state.bounceRipples = [];
   state.splashes = [];
+  state.celebrationTimer = 0;
 
-  state.screws = LEVEL_1_CONFIG.screws.map((cfg) => new ArchimedesScrew(cfg));
-  state.bumpers = LEVEL_1_CONFIG.bumpers.map((cfg) => new AngledBumper(cfg));
-  state.hoppers = LEVEL_1_CONFIG.hoppers.map((cfg) => new CloggedHopper(cfg));
-  initWaterParcels();
+  state.screws = cfg.screws.map((item) => new ArchimedesScrew(item));
+  state.bumpers = cfg.bumpers.map((item) => new AngledBumper(item));
+  state.hoppers = cfg.hoppers.map((item) => new CloggedHopper(item));
+
+  const tank = WORLD.collectionTank;
+  const count = cfg.parcelCount || 5;
+  state.waterParcels = [];
+  for (let i = 0; i < count; i += 1) {
+    const px = tank.x + 24 + (i * (tank.width - 48)) / Math.max(1, count - 1);
+    const py = tank.y + 18 + (i % 2) * 10;
+    const vx = (i % 2 === 0 ? 1 : -1) * (10 + i * 2);
+    state.waterParcels.push(new WaterParcel(px, py, 12, vx, 0, 420));
+  }
+}
+
+/**
+ * Loads the dedicated Level 1 configuration (1 tank, 2 screws, 3 bumpers, 1 clogged hopper).
+ */
+function loadLevel1() {
+  state.score = 0;
+  loadLevel(1);
 }
 
 /**
@@ -1282,6 +1304,58 @@ const LEVEL_1_CONFIG = Object.freeze({
 });
 
 /**
+ * Dedicated Level 2 configuration loaded seamlessly via "Next Level".
+ */
+const LEVEL_2_CONFIG = Object.freeze({
+  number: 2,
+  name: "Twin Terrace Cascade",
+  targetDeliveries: 6,
+  parcelCount: 6,
+  screws: [
+    {
+      x: 162,
+      y: 556,
+      endX: 295,
+      endY: 468,
+      radius: 17,
+      rotationSpeed: 4.8,
+      liftSpeed: 130,
+      label: "LOWER PUMP",
+    },
+    {
+      x: 345,
+      y: 470,
+      endX: 465,
+      endY: 364,
+      radius: 17,
+      rotationSpeed: 5.2,
+      liftSpeed: 138,
+      label: "MID PUMP",
+    },
+    {
+      x: 505,
+      y: 364,
+      endX: 245,
+      endY: 160,
+      radius: 18,
+      rotationSpeed: 5.8,
+      liftSpeed: 148,
+      label: "UPPER PUMP",
+    },
+  ],
+  bumpers: [
+    { x1: 215, y1: 230, x2: 335, y2: 262, thickness: 14, material: "metal", restitution: 0.78 },
+    { x1: 865, y1: 262, x2: 985, y2: 224, thickness: 14, material: "metal", restitution: 0.78 },
+    { x1: 375, y1: 336, x2: 495, y2: 368, thickness: 15, material: "wood", restitution: 0.68 },
+    { x1: 225, y1: 448, x2: 345, y2: 416, thickness: 14, material: "metal", restitution: 0.75 },
+  ],
+  hoppers: [
+    { x: 245, y: 224, width: 58, height: 44, label: "CLOGGED" },
+    { x: 695, y: 330, width: 58, height: 44, label: "CLOGGED" },
+  ],
+});
+
+/**
  * Generates static background stars and floating golden chaff particles.
  */
 function initDecorData() {
@@ -1359,6 +1433,14 @@ function initMenuUI() {
     closeInstructionsBtn: document.getElementById("closeInstructionsBtn"),
     levelIntroModal: document.getElementById("levelIntroModal"),
     startLevelBtn: document.getElementById("startLevelBtn"),
+    victoryModal: document.getElementById("victoryModal"),
+    victoryBadge: document.getElementById("victoryBadge"),
+    victoryTitle: document.getElementById("victoryTitle"),
+    victoryMessage: document.getElementById("victoryMessage"),
+    victoryScore: document.getElementById("victoryScore"),
+    victoryDelivered: document.getElementById("victoryDelivered"),
+    nextLevelBtn: document.getElementById("nextLevelBtn"),
+    playAgainBtn: document.getElementById("playAgainBtn"),
     backToMenuBtn: document.getElementById("backToMenuBtn"),
   };
 
@@ -1367,6 +1449,12 @@ function initMenuUI() {
   }
   if (state.dom.startLevelBtn) {
     state.dom.startLevelBtn.addEventListener("click", handleStartLevelClick);
+  }
+  if (state.dom.nextLevelBtn) {
+    state.dom.nextLevelBtn.addEventListener("click", handleNextLevelClick);
+  }
+  if (state.dom.playAgainBtn) {
+    state.dom.playAgainBtn.addEventListener("click", handlePlayAgainClick);
   }
   if (state.dom.instructionsBtn) {
     state.dom.instructionsBtn.addEventListener("click", handleInstructionsOpen);
@@ -1424,9 +1512,61 @@ function handleBackToMenu() {
   if (state.dom.levelIntroModal) {
     state.dom.levelIntroModal.classList.add("hidden");
   }
+  if (state.dom.victoryModal) {
+    state.dom.victoryModal.classList.add("hidden");
+  }
   if (state.dom.backToMenuBtn) {
     state.dom.backToMenuBtn.classList.add("hidden");
   }
+}
+
+function showVictoryScreen() {
+  state.screen = "victory";
+  state.levelComplete = true;
+  state.score += 250; // Level completion bonus
+
+  if (state.dom.victoryBadge) {
+    state.dom.victoryBadge.textContent = `LEVEL ${state.currentLevel}`;
+  }
+  if (state.dom.victoryTitle) {
+    state.dom.victoryTitle.textContent = `LEVEL ${state.currentLevel} COMPLETED!`;
+  }
+  if (state.dom.victoryScore) {
+    state.dom.victoryScore.textContent = String(state.score);
+  }
+  if (state.dom.victoryDelivered) {
+    state.dom.victoryDelivered.textContent = `${state.deliveredCount} / ${state.targetDeliveries}`;
+  }
+  if (state.dom.victoryMessage) {
+    state.dom.victoryMessage.textContent =
+      state.currentLevel === 1
+        ? "All 5 water parcels reached the West Cistern! Ready for Level 2?"
+        : "Great engineering! All water parcels reached the upper cistern.";
+  }
+  if (state.dom.nextLevelBtn) {
+    state.dom.nextLevelBtn.style.display = state.currentLevel === 1 ? "inline-flex" : "none";
+  }
+  if (state.dom.victoryModal) {
+    state.dom.victoryModal.classList.remove("hidden");
+  }
+}
+
+function handleNextLevelClick() {
+  playUiTone(680);
+  if (state.dom.victoryModal) {
+    state.dom.victoryModal.classList.add("hidden");
+  }
+  loadLevel(2);
+  state.screen = "playing";
+}
+
+function handlePlayAgainClick() {
+  playUiTone(560);
+  if (state.dom.victoryModal) {
+    state.dom.victoryModal.classList.add("hidden");
+  }
+  loadLevel(state.currentLevel);
+  state.screen = "playing";
 }
 
 function handleInstructionsOpen() {
@@ -1720,6 +1860,17 @@ function update(deltaTime) {
     }
   }
 
+  // Continuous animated water celebration effect on victory screen
+  if (state.screen === "victory") {
+    state.celebrationTimer += deltaTime;
+    if (state.celebrationTimer >= 0.16) {
+      state.celebrationTimer = 0;
+      const cistern = WORLD.cisterns[0];
+      spawnSplash(cistern.x + cistern.width * 0.5, cistern.y + 12, 7);
+      spawnSplash(GAME_CONFIG.WIDTH * 0.5, GAME_CONFIG.HEIGHT * 0.25, 5);
+    }
+  }
+
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     const parcel = state.waterParcels[i];
     const inScrew = state.screws.some((screw) => screw.interactWithParcel(parcel, deltaTime));
@@ -1757,13 +1908,14 @@ function update(deltaTime) {
       parcel.y < targetCistern.y + targetCistern.height
     ) {
       state.deliveredCount += 1;
+      state.score += 150;
       spawnSplash(parcel.x, parcel.y, 10);
       playUiTone(720);
       // Remove delivered parcel
       state.waterParcels.splice(i, 1);
       i -= 1;
       if (state.deliveredCount >= state.targetDeliveries) {
-        state.levelComplete = true;
+        showVictoryScreen();
       }
     }
   }
@@ -1791,10 +1943,12 @@ function render(ctx) {
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
-  if (state.screen === "playing") {
+  if (state.screen === "playing" || state.screen === "victory") {
     drawLevelMarkers(ctx);
     drawLevelHUD(ctx);
-    drawControlGuide(ctx);
+    if (state.screen === "playing") {
+      drawControlGuide(ctx);
+    }
   }
 }
 
@@ -2320,6 +2474,17 @@ function drawScrews(ctx) {
 }
 
 function drawWaterParcels(ctx) {
+  // Continuous animated water celebration effect on victory screen
+  if (state.screen === "victory") {
+    state.celebrationTimer += deltaTime;
+    if (state.celebrationTimer >= 0.16) {
+      state.celebrationTimer = 0;
+      const cistern = WORLD.cisterns[0];
+      spawnSplash(cistern.x + cistern.width * 0.5, cistern.y + 12, 7);
+      spawnSplash(GAME_CONFIG.WIDTH * 0.5, GAME_CONFIG.HEIGHT * 0.25, 5);
+    }
+  }
+
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     state.waterParcels[i].draw(ctx, state.elapsedTime);
   }
@@ -2438,42 +2603,6 @@ function drawLevelHUD(ctx) {
   }
 
   ctx.restore();
-
-  // Completion banner shown only after all 5 parcels reach the upper cistern
-  if (state.levelComplete) {
-    const cx = GAME_CONFIG.WIDTH * 0.5;
-    const cy = GAME_CONFIG.HEIGHT * 0.5;
-    ctx.save();
-    ctx.fillStyle = "rgba(14, 10, 6, 0.72)";
-    ctx.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
-
-    ctx.fillStyle = "rgba(26, 20, 12, 0.94)";
-    ctx.strokeStyle = "#f7d88b";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx - 210, cy - 78, 420, 156, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "#7ee8a2";
-    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText("OBJECTIVE COMPLETE", cx, cy - 42);
-
-    ctx.fillStyle = "#f7d88b";
-    ctx.font = '700 32px Georgia, "Palatino Linotype", serif';
-    ctx.fillText("Level 1 Cleared!", cx, cy - 6);
-
-    ctx.fillStyle = "#d4c3a3";
-    ctx.font = '400 16px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(
-      `All ${state.targetDeliveries} water parcels delivered to the West Cistern.`,
-      cx,
-      cy + 34
-    );
-    ctx.restore();
-  }
 }
 
 /**
