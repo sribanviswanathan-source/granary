@@ -270,6 +270,142 @@ const WORLD = {
 };
 
 /**
+ * Represents a solid angled bumper wall (metal or wood) that reflects water parcels.
+ */
+class AngledBumper {
+  /**
+   * @param {{x1: number, y1: number, x2: number, y2: number, thickness?: number, material?: "metal"|"wood", restitution?: number}} config
+   */
+  constructor({ x1, y1, x2, y2, thickness = 14, material = "metal", restitution = 0.72 }) {
+    this.x1 = x1;
+    this.y1 = y1;
+    this.x2 = x2;
+    this.y2 = y2;
+    this.thickness = thickness;
+    this.material = material;
+    this.restitution = restitution;
+    this.hitFlash = 0;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    this.length = Math.hypot(dx, dy) || 1;
+    this.ux = dx / this.length;
+    this.uy = dy / this.length;
+    this.angle = Math.atan2(dy, dx);
+  }
+
+  /**
+   * Decays the visual bounce flash effect.
+   * @param {number} deltaTime
+   */
+  update(deltaTime) {
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - deltaTime * 3.5);
+    }
+  }
+
+  /**
+   * Checks collision between this bumper segment and a WaterParcel,
+   * pushing the parcel out and reflecting its velocity along the surface normal.
+   * @param {WaterParcel} parcel
+   * @returns {boolean} true if a bounce occurred
+   */
+  resolveCollision(parcel) {
+    const dx = this.x2 - this.x1;
+    const dy = this.y2 - this.y1;
+    const lenSq = dx * dx + dy * dy || 1;
+
+    // Closest point parameter t clamped to [0, 1]
+    const t = Math.max(0, Math.min(1, ((parcel.x - this.x1) * dx + (parcel.y - this.y1) * dy) / lenSq));
+    const closestX = this.x1 + t * dx;
+    const closestY = this.y1 + t * dy;
+
+    const distX = parcel.x - closestX;
+    const distY = parcel.y - closestY;
+    const dist = Math.hypot(distX, distY);
+    const minDist = parcel.radius + this.thickness * 0.5;
+
+    if (dist >= minDist) {
+      return false;
+    }
+
+    // Surface normal pointing from bumper toward parcel
+    let nx = 0;
+    let ny = -1;
+    if (dist > 0.0001) {
+      nx = distX / dist;
+      ny = distY / dist;
+    }
+
+    // Push parcel out of overlap
+    const overlap = minDist - dist;
+    parcel.x += nx * overlap;
+    parcel.y += ny * overlap;
+
+    // Reflect velocity only when moving into the bumper
+    const vn = parcel.vx * nx + parcel.vy * ny;
+    if (vn < 0) {
+      parcel.vx -= (1 + this.restitution) * vn * nx;
+      parcel.vy -= (1 + this.restitution) * vn * ny;
+      this.hitFlash = 1;
+      spawnBounceRipple(closestX, closestY);
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Renders the angled bumper as a solid metal or wooden surface with a bounce glow effect.
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x1, this.y1);
+    ctx.rotate(this.angle);
+
+    const h = this.thickness;
+    const halfH = h * 0.5;
+
+    if (this.hitFlash > 0) {
+      ctx.shadowColor = this.material === "metal" ? "#7ce0ff" : "#f7d88b";
+      ctx.shadowBlur = 14 * this.hitFlash;
+    }
+
+    if (this.material === "metal") {
+      const grad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+      grad.addColorStop(0, this.hitFlash > 0 ? "#a9e8ff" : "#7e9aa6");
+      grad.addColorStop(0.5, this.hitFlash > 0 ? "#5ec0e6" : "#445f6b");
+      grad.addColorStop(1, "#203038");
+      ctx.fillStyle = grad;
+    } else {
+      const grad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+      grad.addColorStop(0, this.hitFlash > 0 ? "#ffe09a" : "#9c6f41");
+      grad.addColorStop(0.55, this.hitFlash > 0 ? "#d9a452" : "#6b4725");
+      grad.addColorStop(1, "#3a2412");
+      ctx.fillStyle = grad;
+    }
+
+    ctx.beginPath();
+    ctx.roundRect(0, -halfH, this.length, h, 4);
+    ctx.fill();
+
+    ctx.strokeStyle = this.hitFlash > 0 ? "#ffffff" : this.material === "metal" ? "#1d2c33" : "#29180b";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Rivets for metal or plank notches for wood
+    ctx.fillStyle = this.material === "metal" ? "#c2d6de" : "#2b1a0c";
+    for (let rx = 14; rx < this.length - 10; rx += 26) {
+      ctx.beginPath();
+      ctx.arc(rx, 0, this.material === "metal" ? 2 : 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+/**
  * Represents a rotating Archimedes screw-pump that lifts nearby water parcels upward.
  */
 class ArchimedesScrew {
@@ -708,6 +844,8 @@ const state = {
   stars: [],
   waterParcels: [],
   screws: [],
+  bumpers: [],
+  bounceRipples: [],
   selectedScrew: null,
   hoveredScrew: null,
   isDraggingScrew: false,
@@ -716,6 +854,29 @@ const state = {
     rotateRight: false,
   },
 };
+
+/**
+ * Spawns a brief expanding visual bounce effect at a bumper impact point.
+ * @param {number} x
+ * @param {number} y
+ */
+function spawnBounceRipple(x, y) {
+  state.bounceRipples.push({ x, y, radius: 4, life: 1 });
+}
+
+/**
+ * Initializes six angled bumper walls with varied slopes and materials across the elevator.
+ */
+function initBumpers() {
+  state.bumpers = [
+    new AngledBumper({ x1: 215, y1: 230, x2: 335, y2: 262, thickness: 14, material: "metal", restitution: 0.78 }),
+    new AngledBumper({ x1: 865, y1: 262, x2: 985, y2: 224, thickness: 14, material: "metal", restitution: 0.78 }),
+    new AngledBumper({ x1: 375, y1: 336, x2: 495, y2: 368, thickness: 15, material: "wood", restitution: 0.68 }),
+    new AngledBumper({ x1: 705, y1: 368, x2: 830, y2: 326, thickness: 15, material: "wood", restitution: 0.68 }),
+    new AngledBumper({ x1: 225, y1: 448, x2: 345, y2: 416, thickness: 14, material: "metal", restitution: 0.75 }),
+    new AngledBumper({ x1: 855, y1: 418, x2: 975, y2: 454, thickness: 14, material: "wood", restitution: 0.7 }),
+  ];
+}
 
 /**
  * Initializes three Archimedes screw-pumps at different heights along the channels.
@@ -952,6 +1113,7 @@ function initGame() {
   state.lastTimestamp = performance.now();
 
   initDecorData();
+  initBumpers();
   initScrews();
   initWaterParcels();
   initMenuUI();
@@ -1161,6 +1323,19 @@ function update(deltaTime) {
     state.screws[i].update(deltaTime);
   }
 
+  for (let i = 0; i < state.bumpers.length; i += 1) {
+    state.bumpers[i].update(deltaTime);
+  }
+
+  for (let i = state.bounceRipples.length - 1; i >= 0; i -= 1) {
+    const r = state.bounceRipples[i];
+    r.radius += deltaTime * 68;
+    r.life -= deltaTime * 2.8;
+    if (r.life <= 0) {
+      state.bounceRipples.splice(i, 1);
+    }
+  }
+
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     const parcel = state.waterParcels[i];
     for (let j = 0; j < state.screws.length; j += 1) {
@@ -1169,6 +1344,9 @@ function update(deltaTime) {
       }
     }
     parcel.update(deltaTime, WORLD.collectionTank);
+    for (let k = 0; k < state.bumpers.length; k += 1) {
+      state.bumpers[k].resolveCollision(parcel);
+    }
   }
 }
 
@@ -1185,8 +1363,10 @@ function render(ctx) {
   drawPlatforms(ctx);
   drawCisternTanks(ctx);
   drawCollectionTank(ctx);
+  drawBumpers(ctx);
   drawScrews(ctx);
   drawWaterParcels(ctx);
+  drawBounceRipples(ctx);
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
@@ -1671,6 +1851,25 @@ function drawCollectionTank(ctx) {
   ctx.restore();
 }
 
+function drawBumpers(ctx) {
+  for (let i = 0; i < state.bumpers.length; i += 1) {
+    state.bumpers[i].draw(ctx);
+  }
+}
+
+function drawBounceRipples(ctx) {
+  ctx.save();
+  for (let i = 0; i < state.bounceRipples.length; i += 1) {
+    const r = state.bounceRipples[i];
+    ctx.strokeStyle = `rgba(170, 236, 255, ${(r.life * 0.85).toFixed(2)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawScrews(ctx) {
   for (let i = 0; i < state.screws.length; i += 1) {
     const screw = state.screws[i];
@@ -1782,6 +1981,7 @@ function stopGame() {
 
 // Expose world definitions, classes, and collision helper for future gameplay modules.
 window.GRANARY_WORLD = WORLD;
+window.AngledBumper = AngledBumper;
 window.ArchimedesScrew = ArchimedesScrew;
 window.WaterParcel = WaterParcel;
 window.getSolidCollisions = getSolidCollisions;
