@@ -274,24 +274,54 @@ const WORLD = {
  */
 class CloggedHopper {
   /**
-   * @param {{x: number, y: number, width?: number, height?: number, label?: string}} config
+   * @param {{x: number, y: number, width?: number, height?: number, label?: string, moveSpeed?: number, moveDir?: number, minX?: number, maxX?: number}} config
    */
-  constructor({ x, y, width = 58, height = 44, label = "CLOGGED" }) {
+  constructor({
+    x,
+    y,
+    width = 58,
+    height = 44,
+    label = "CLOGGED",
+    moveSpeed = 0,
+    moveDir = 1,
+    minX = x,
+    maxX = x,
+  }) {
     this.x = x;
     this.y = y;
     this.width = width;
     this.height = height;
     this.label = label;
+    this.moveSpeed = moveSpeed;
+    this.moveDir = moveDir >= 0 ? 1 : -1;
+    this.minX = minX;
+    this.maxX = maxX;
+    this.vx = 0;
     this.augerAngle = 0;
     this.blockedFlash = 0;
   }
 
   /**
-   * Animates the jammed auger jitter and decays the blocked warning flash.
+   * Moves the hopper along its horizontal path (if configured), animates the jammed auger,
+   * and decays the blocked warning flash.
    * @param {number} deltaTime
    * @param {number} elapsedTime
    */
   update(deltaTime, elapsedTime) {
+    if (this.moveSpeed > 0 && this.maxX > this.minX) {
+      this.vx = this.moveSpeed * this.moveDir;
+      this.x += this.vx * deltaTime;
+      if (this.x <= this.minX) {
+        this.x = this.minX;
+        this.moveDir = 1;
+      } else if (this.x + this.width >= this.maxX) {
+        this.x = this.maxX - this.width;
+        this.moveDir = -1;
+      }
+    } else {
+      this.vx = 0;
+    }
+
     // Jammed back-and-forth stutter rotation
     this.augerAngle = Math.sin(elapsedTime * 5.2 + this.x * 0.03) * 0.25;
     if (this.blockedFlash > 0) {
@@ -300,13 +330,17 @@ class CloggedHopper {
   }
 
   /**
-   * Blocks and rebounds a WaterParcel encountering this hopper.
+   * Blocks and rebounds a WaterParcel encountering this hopper, adding a slight impulse
+   * from the hopper's horizontal motion so moving hoppers never pass through parcels.
    * @param {WaterParcel} parcel
    * @returns {boolean}
    */
   resolveCollision(parcel) {
-    const hit = resolveCircleVsAABB(parcel, this, 0.52);
+    const hit = resolveCircleVsAABB(parcel, this, 0.56);
     if (hit) {
+      if (this.vx !== 0) {
+        parcel.vx += this.vx * 0.35;
+      }
       this.blockedFlash = 1;
       spawnBounceRipple(parcel.x, parcel.y);
       spawnSplash(parcel.x, parcel.y, 4);
@@ -1369,8 +1403,28 @@ const LEVEL_2_CONFIG = Object.freeze({
     { x1: 445, y1: 520, x2: 565, y2: 492, thickness: 13, material: "wood", restitution: 0.72 },
   ],
   hoppers: [
-    { x: 245, y: 224, width: 58, height: 44, label: "CLOGGED" },
-    { x: 695, y: 330, width: 58, height: 44, label: "CLOGGED" },
+    {
+      x: 245,
+      y: 224,
+      width: 58,
+      height: 44,
+      label: "CLOGGED",
+      moveSpeed: 72,
+      moveDir: 1,
+      minX: 230,
+      maxX: 530,
+    },
+    {
+      x: 695,
+      y: 330,
+      width: 58,
+      height: 44,
+      label: "CLOGGED",
+      moveSpeed: 88,
+      moveDir: -1,
+      minX: 410,
+      maxX: 800,
+    },
   ],
 });
 
