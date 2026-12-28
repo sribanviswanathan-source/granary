@@ -257,7 +257,142 @@ const WORLD = {
     { x: 315, y: 504 },
     { x: 885, y: 504 },
   ],
+
+  // Collection tank at the bottom-left resting on the Level 1 floor (y: 590)
+  collectionTank: {
+    x: 26,
+    y: 512,
+    width: 170,
+    height: 78,
+    wallThickness: 5,
+    label: "COLLECTION TANK",
+  },
 };
+
+/**
+ * Represents a single animated blue water parcel subject to gravity and bounds.
+ */
+class WaterParcel {
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} radius
+   * @param {number} [vx=0]
+   * @param {number} [vy=0]
+   * @param {number} [gravity=420]
+   */
+  constructor(x, y, radius = 12, vx = 0, vy = 0, gravity = 420) {
+    this.x = x;
+    this.y = y;
+    this.radius = radius;
+    this.vx = vx;
+    this.vy = vy;
+    this.gravity = gravity;
+    this.phase = Math.random() * Math.PI * 2;
+  }
+
+  /**
+   * Advances gravity-based physics and clamps the parcel inside game and tank bounds.
+   * @param {number} deltaTime
+   * @param {object} [tank]
+   */
+  update(deltaTime, tank = null) {
+    this.vy += this.gravity * deltaTime;
+    this.x += this.vx * deltaTime;
+    this.y += this.vy * deltaTime;
+
+    // Air / water drag for calm settling
+    this.vx *= 0.992;
+
+    // Game canvas outer boundary constraints
+    const minX = this.radius;
+    const maxX = GAME_CONFIG.WIDTH - this.radius;
+    const minY = this.radius;
+    const maxY = GAME_CONFIG.HEIGHT - this.radius;
+
+    if (this.x < minX) {
+      this.x = minX;
+      this.vx = Math.abs(this.vx) * 0.45;
+    } else if (this.x > maxX) {
+      this.x = maxX;
+      this.vx = -Math.abs(this.vx) * 0.45;
+    }
+
+    if (this.y < minY) {
+      this.y = minY;
+      this.vy = Math.abs(this.vy) * 0.35;
+    } else if (this.y > maxY) {
+      this.y = maxY;
+      this.vy = -Math.abs(this.vy) * 0.35;
+    }
+
+    // Keep parcel inside the collection tank when present
+    if (tank) {
+      const tLeft = tank.x + tank.wallThickness + this.radius;
+      const tRight = tank.x + tank.width - tank.wallThickness - this.radius;
+      const tBottom = tank.y + tank.height - tank.wallThickness - this.radius;
+
+      if (this.x < tLeft) {
+        this.x = tLeft;
+        this.vx = Math.abs(this.vx) * 0.45;
+      } else if (this.x > tRight) {
+        this.x = tRight;
+        this.vx = -Math.abs(this.vx) * 0.45;
+      }
+
+      if (this.y > tBottom) {
+        this.y = tBottom;
+        this.vy = Math.abs(this.vy) > 18 ? -Math.abs(this.vy) * 0.32 : 0;
+      }
+    }
+  }
+
+  /**
+   * Renders the parcel as a transparent blue animated water sphere with highlights.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} elapsedTime
+   */
+  draw(ctx, elapsedTime) {
+    const wobbleX = 1 + Math.sin(elapsedTime * 3.4 + this.phase) * 0.06;
+    const wobbleY = 1 - Math.sin(elapsedTime * 3.4 + this.phase) * 0.06;
+    const rx = this.radius * wobbleX;
+    const ry = this.radius * wobbleY;
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Outer translucent sphere
+    const bodyGrad = ctx.createRadialGradient(-rx * 0.3, -ry * 0.35, rx * 0.1, 0, 0, Math.max(rx, ry));
+    bodyGrad.addColorStop(0, "rgba(180, 240, 255, 0.88)");
+    bodyGrad.addColorStop(0.45, "rgba(74, 186, 232, 0.72)");
+    bodyGrad.addColorStop(0.85, "rgba(28, 114, 163, 0.68)");
+    bodyGrad.addColorStop(1, "rgba(14, 68, 105, 0.75)");
+
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle rim outline
+    ctx.strokeStyle = "rgba(165, 232, 255, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Primary glossy specular highlight
+    ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+    ctx.beginPath();
+    ctx.ellipse(-rx * 0.34, -ry * 0.34, rx * 0.28, ry * 0.16, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Secondary soft inner glint
+    ctx.fillStyle = "rgba(195, 244, 255, 0.45)";
+    ctx.beginPath();
+    ctx.arc(rx * 0.28, ry * 0.3, rx * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
 
 /**
  * Checks whether an AABB rect collides with any static solid platform or cistern.
@@ -296,7 +431,22 @@ const state = {
   dom: {},
   particles: [],
   stars: [],
+  waterParcels: [],
 };
+
+/**
+ * Spawns five blue water parcels inside the bottom-left collection tank.
+ */
+function initWaterParcels() {
+  const tank = WORLD.collectionTank;
+  state.waterParcels = [];
+  for (let i = 0; i < 5; i += 1) {
+    const px = tank.x + 28 + i * 28;
+    const py = tank.y + 18 + (i % 2) * 10;
+    const vx = (i % 2 === 0 ? 1 : -1) * (10 + i * 2);
+    state.waterParcels.push(new WaterParcel(px, py, 12, vx, 0, 420));
+  }
+}
 
 /**
  * Generates static background stars and floating golden chaff particles.
@@ -481,6 +631,7 @@ function initGame() {
   state.lastTimestamp = performance.now();
 
   initDecorData();
+  initWaterParcels();
   initMenuUI();
   handleResize();
   window.addEventListener("resize", handleResize);
@@ -529,6 +680,10 @@ function update(deltaTime) {
       p.y = 90;
     }
   }
+
+  for (let i = 0; i < state.waterParcels.length; i += 1) {
+    state.waterParcels[i].update(deltaTime, WORLD.collectionTank);
+  }
 }
 
 function render(ctx) {
@@ -543,6 +698,8 @@ function render(ctx) {
   drawWaterChannels(ctx);
   drawPlatforms(ctx);
   drawCisternTanks(ctx);
+  drawCollectionTank(ctx);
+  drawWaterParcels(ctx);
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
 
@@ -992,6 +1149,46 @@ function drawLantern(ctx, x, y) {
   ctx.restore();
 }
 
+function drawCollectionTank(ctx) {
+  const t = WORLD.collectionTank;
+  ctx.save();
+
+  // Glass basin interior
+  ctx.fillStyle = "rgba(12, 26, 36, 0.78)";
+  ctx.fillRect(t.x, t.y, t.width, t.height);
+
+  // Subtle ambient water fill at bottom of tank
+  const fillGrad = ctx.createLinearGradient(0, t.y + t.height * 0.48, 0, t.y + t.height);
+  fillGrad.addColorStop(0, "rgba(46, 150, 189, 0.25)");
+  fillGrad.addColorStop(1, "rgba(22, 86, 120, 0.48)");
+  ctx.fillStyle = fillGrad;
+  ctx.fillRect(t.x + t.wallThickness, t.y + t.height * 0.5, t.width - t.wallThickness * 2, t.height * 0.5 - t.wallThickness);
+
+  // Open-top metal frame (left, bottom, right walls)
+  ctx.strokeStyle = "#4d6b78";
+  ctx.lineWidth = t.wallThickness;
+  ctx.beginPath();
+  ctx.moveTo(t.x + t.wallThickness * 0.5, t.y);
+  ctx.lineTo(t.x + t.wallThickness * 0.5, t.y + t.height - t.wallThickness * 0.5);
+  ctx.lineTo(t.x + t.width - t.wallThickness * 0.5, t.y + t.height - t.wallThickness * 0.5);
+  ctx.lineTo(t.x + t.width - t.wallThickness * 0.5, t.y);
+  ctx.stroke();
+
+  // Label plaque
+  ctx.fillStyle = "#e8d29c";
+  ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "center";
+  ctx.fillText(t.label, t.x + t.width * 0.5, t.y - 6);
+
+  ctx.restore();
+}
+
+function drawWaterParcels(ctx) {
+  for (let i = 0; i < state.waterParcels.length; i += 1) {
+    state.waterParcels[i].draw(ctx, state.elapsedTime);
+  }
+}
+
 function drawEnvironmentDetails(ctx) {
   // Crates & sacks resting on terraced platforms
   drawCrate(ctx, 110, 448, 32);
@@ -1054,8 +1251,9 @@ function stopGame() {
   window.removeEventListener("resize", handleResize);
 }
 
-// Expose world definitions and collision helper for future gameplay modules.
+// Expose world definitions, WaterParcel class, and collision helper for future gameplay modules.
 window.GRANARY_WORLD = WORLD;
+window.WaterParcel = WaterParcel;
 window.getSolidCollisions = getSolidCollisions;
 
 window.addEventListener("DOMContentLoaded", initGame);
