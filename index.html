@@ -12,6 +12,51 @@
       <canvas id="gameCanvas" width="1200" height="700" aria-label="G1268 – Granary Archimedes game canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
+
+      <!-- Main Menu Overlay -->
+      <section id="mainMenu" class="menu-overlay" aria-label="Main Menu">
+        <div class="menu-card">
+          <div class="menu-badge">G1268</div>
+          <h1 class="menu-title">GRANARY ARCHIMEDES</h1>
+          <p class="menu-subtitle">The Ultimate Water Transportation Puzzle</p>
+
+          <nav class="menu-actions" aria-label="Menu actions">
+            <button id="playBtn" class="menu-btn menu-btn-primary" type="button">
+              <span class="btn-icon" aria-hidden="true">&#9654;</span>
+              Play Game
+            </button>
+            <button id="instructionsBtn" class="menu-btn menu-btn-secondary" type="button">
+              <span class="btn-icon" aria-hidden="true">&#9432;</span>
+              Instructions
+            </button>
+            <button id="soundBtn" class="menu-btn menu-btn-secondary" type="button" aria-pressed="true">
+              <span id="soundIcon" class="btn-icon" aria-hidden="true">&#128266;</span>
+              <span id="soundLabel">Sound: ON</span>
+            </button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Instructions Modal -->
+      <div id="instructionsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+        <div class="modal-panel">
+          <h2 id="instructionsTitle" class="modal-title">How to Play</h2>
+          <ul class="instructions-list">
+            <li><strong>Objective:</strong> Transport water from the lower reservoir to the granary silos to irrigate and power the farm.</li>
+            <li><strong>Archimedes Screw &amp; Pipes:</strong> Rotate screws, align pipe joints, and clear blockages to guide the water upward.</li>
+            <li><strong>Wooden Platforms:</strong> Use timber ramps and valves to manage flow speed and avoid wasting water.</li>
+            <li><strong>Controls:</strong> Use your mouse (or touch) to interact with valves, levers, and pipe segments once gameplay begins.</li>
+          </ul>
+          <button id="closeInstructionsBtn" class="menu-btn menu-btn-primary modal-close-btn" type="button">
+            Got It
+          </button>
+        </div>
+      </div>
+
+      <!-- Playing State Return Button -->
+      <button id="backToMenuBtn" class="hud-back-btn hidden" type="button">
+        &#8592; Main Menu
+      </button>
     </div>
   </main>
 
