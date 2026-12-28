@@ -711,6 +711,10 @@ const state = {
   selectedScrew: null,
   hoveredScrew: null,
   isDraggingScrew: false,
+  keys: {
+    rotateLeft: false,
+    rotateRight: false,
+  },
 };
 
 /**
@@ -1046,6 +1050,59 @@ function initInput() {
 
   window.addEventListener("mouseup", endDrag);
   state.canvas.addEventListener("mouseleave", endDrag);
+
+  window.addEventListener("keydown", (event) => {
+    if (state.screen !== "playing") {
+      return;
+    }
+
+    const key = event.key;
+    if (key === "a" || key === "A") {
+      state.keys.rotateLeft = true;
+      if (!state.selectedScrew && state.screws.length > 0) {
+        state.selectedScrew = state.screws[0];
+      }
+    } else if (key === "d" || key === "D") {
+      state.keys.rotateRight = true;
+      if (!state.selectedScrew && state.screws.length > 0) {
+        state.selectedScrew = state.screws[0];
+      }
+    } else if (key === "ArrowLeft" || key === "ArrowUp") {
+      event.preventDefault();
+      cycleSelectedScrew(-1);
+    } else if (key === "ArrowRight" || key === "ArrowDown") {
+      event.preventDefault();
+      cycleSelectedScrew(1);
+    }
+  });
+
+  window.addEventListener("keyup", (event) => {
+    const key = event.key;
+    if (key === "a" || key === "A") {
+      state.keys.rotateLeft = false;
+    } else if (key === "d" || key === "D") {
+      state.keys.rotateRight = false;
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    state.keys.rotateLeft = false;
+    state.keys.rotateRight = false;
+  });
+}
+
+/**
+ * Cycles the currently selected screw-pump by delta (-1 previous, +1 next).
+ * @param {number} delta
+ */
+function cycleSelectedScrew(delta) {
+  if (state.screws.length === 0) {
+    return;
+  }
+  const currentIndex = state.selectedScrew ? state.screws.indexOf(state.selectedScrew) : -1;
+  const nextIndex = (currentIndex + delta + state.screws.length) % state.screws.length;
+  state.selectedScrew = state.screws[nextIndex];
+  playUiTone(460 + nextIndex * 40);
 }
 
 function handleResize() {
@@ -1090,6 +1147,16 @@ function update(deltaTime) {
     }
   }
 
+  // Manual keyboard rotation of the selected screw-pump (A / D)
+  if (state.screen === "playing" && state.selectedScrew) {
+    const manualRotateSpeed = 1.85; // radians per second
+    if (state.keys.rotateLeft && !state.keys.rotateRight) {
+      state.selectedScrew.setAlignmentAngle(state.selectedScrew.angle - manualRotateSpeed * deltaTime);
+    } else if (state.keys.rotateRight && !state.keys.rotateLeft) {
+      state.selectedScrew.setAlignmentAngle(state.selectedScrew.angle + manualRotateSpeed * deltaTime);
+    }
+  }
+
   for (let i = 0; i < state.screws.length; i += 1) {
     state.screws[i].update(deltaTime);
   }
@@ -1125,6 +1192,7 @@ function render(ctx) {
 
   if (state.screen === "playing") {
     drawLevelMarkers(ctx);
+    drawControlGuide(ctx);
   }
 }
 
@@ -1668,6 +1736,38 @@ function drawLevelMarkers(ctx) {
     ctx.fillStyle = "rgba(229, 185, 92, 0.72)";
     ctx.fillText(m.label, 14, m.y);
   }
+  ctx.restore();
+}
+
+/**
+ * Draws a compact keyboard & mouse control guide in the bottom-right corner.
+ * @param {CanvasRenderingContext2D} ctx
+ */
+function drawControlGuide(ctx) {
+  const x = GAME_CONFIG.WIDTH - 252;
+  const y = GAME_CONFIG.HEIGHT - 78;
+  const w = 236;
+  const h = 62;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(18, 13, 8, 0.82)";
+  ctx.strokeStyle = "rgba(229, 185, 92, 0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f7d88b";
+  ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("CONTROLS", x + 12, y + 14);
+
+  ctx.fillStyle = "#d4c3a3";
+  ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText("Arrow Keys: Prev / Next Pump", x + 12, y + 32);
+  ctx.fillText("A / D: Rotate   |   Mouse: Drag", x + 12, y + 48);
   ctx.restore();
 }
 
