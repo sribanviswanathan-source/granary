@@ -2379,31 +2379,101 @@ function drawLevelMarkers(ctx) {
 }
 
 /**
- * Draws the Level 1 objective HUD (delivery progress toward the 5-parcel target).
+ * Draws the Level 1 objective HUD with a visual progress bar toward the 5-parcel target.
  * @param {CanvasRenderingContext2D} ctx
  */
 function drawLevelHUD(ctx) {
+  const boxW = 228;
+  const boxH = 68;
+  const boxX = GAME_CONFIG.WIDTH - boxW - 16;
+  const boxY = 14;
+  const progress = Math.max(0, Math.min(1, state.deliveredCount / state.targetDeliveries));
+
   ctx.save();
-  ctx.fillStyle = "rgba(18, 13, 8, 0.82)";
-  ctx.strokeStyle = "rgba(229, 185, 92, 0.45)";
-  ctx.lineWidth = 1.2;
+  ctx.fillStyle = "rgba(18, 13, 8, 0.86)";
+  ctx.strokeStyle = state.levelComplete ? "rgba(126, 232, 162, 0.8)" : "rgba(229, 185, 92, 0.48)";
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.roundRect(GAME_CONFIG.WIDTH - 220, 14, 204, 50, 6);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 7);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = "#f7d88b";
   ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = "left";
-  ctx.fillText(`LEVEL ${state.currentLevel}  •  WEST CISTERN`, GAME_CONFIG.WIDTH - 208, 30);
+  ctx.textBaseline = "middle";
+  ctx.fillText(`LEVEL ${state.currentLevel}  •  WEST CISTERN`, boxX + 12, boxY + 17);
 
   ctx.fillStyle = state.levelComplete ? "#7ee8a2" : "#63d2f2";
-  ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
   const status = state.levelComplete
-    ? `Complete! ${state.deliveredCount}/${state.targetDeliveries} Delivered`
+    ? `Complete! ${state.deliveredCount} / ${state.targetDeliveries}`
     : `Delivered: ${state.deliveredCount} / ${state.targetDeliveries}`;
-  ctx.fillText(status, GAME_CONFIG.WIDTH - 208, 50);
+  ctx.fillText(status, boxX + 12, boxY + 36);
+
+  // Progress bar track
+  const barX = boxX + 12;
+  const barY = boxY + 49;
+  const barW = boxW - 24;
+  const barH = 10;
+  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.beginPath();
+  ctx.roundRect(barX, barY, barW, barH, 5);
+  ctx.fill();
+
+  // Progress bar fill
+  if (progress > 0) {
+    const fillGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    if (state.levelComplete) {
+      fillGrad.addColorStop(0, "#4ec97f");
+      fillGrad.addColorStop(1, "#8ef2b2");
+    } else {
+      fillGrad.addColorStop(0, "#2488b5");
+      fillGrad.addColorStop(1, "#63d2f2");
+    }
+    ctx.fillStyle = fillGrad;
+    ctx.beginPath();
+    ctx.roundRect(barX, barY, Math.max(10, barW * progress), barH, 5);
+    ctx.fill();
+  }
+
   ctx.restore();
+
+  // Completion banner shown only after all 5 parcels reach the upper cistern
+  if (state.levelComplete) {
+    const cx = GAME_CONFIG.WIDTH * 0.5;
+    const cy = GAME_CONFIG.HEIGHT * 0.5;
+    ctx.save();
+    ctx.fillStyle = "rgba(14, 10, 6, 0.72)";
+    ctx.fillRect(0, 0, GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
+
+    ctx.fillStyle = "rgba(26, 20, 12, 0.94)";
+    ctx.strokeStyle = "#f7d88b";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cx - 210, cy - 78, 420, 156, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#7ee8a2";
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText("OBJECTIVE COMPLETE", cx, cy - 42);
+
+    ctx.fillStyle = "#f7d88b";
+    ctx.font = '700 32px Georgia, "Palatino Linotype", serif';
+    ctx.fillText("Level 1 Cleared!", cx, cy - 6);
+
+    ctx.fillStyle = "#d4c3a3";
+    ctx.font = '400 16px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      `All ${state.targetDeliveries} water parcels delivered to the West Cistern.`,
+      cx,
+      cy + 34
+    );
+    ctx.restore();
+  }
 }
 
 /**
