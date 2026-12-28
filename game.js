@@ -305,6 +305,41 @@ class ArchimedesScrew {
   }
 
   /**
+   * Updates the pump alignment angle around its lower pivot (x, y).
+   * @param {number} newAngle - Angle in radians
+   */
+  setAlignmentAngle(newAngle) {
+    this.angle = newAngle;
+    this.ux = Math.cos(newAngle);
+    this.uy = Math.sin(newAngle);
+    this.endX = this.x + this.ux * this.length;
+    this.endY = this.y + this.uy * this.length;
+  }
+
+  /**
+   * Returns true if the given canvas coordinates hit the screw body or its drag handle.
+   * @param {number} mx
+   * @param {number} my
+   * @returns {boolean}
+   */
+  hitTest(mx, my) {
+    // Check drag handle at discharge end first
+    if (Math.hypot(mx - this.endX, my - this.endY) <= this.radius + 12) {
+      return true;
+    }
+
+    // Check distance to screw body segment
+    const px = mx - this.x;
+    const py = my - this.y;
+    const along = px * this.ux + py * this.uy;
+    if (along < -12 || along > this.length + 12) {
+      return false;
+    }
+    const perp = Math.abs(-px * this.uy + py * this.ux);
+    return perp <= this.radius + 10;
+  }
+
+  /**
    * Advances the screw's circular rotation angle.
    * @param {number} deltaTime
    */
@@ -350,17 +385,33 @@ class ArchimedesScrew {
   }
 
   /**
-   * Draws the translucent trough, central shaft, animated spiral blades, and rotating end wheel.
+   * Draws the translucent trough, central shaft, animated spiral blades, rotating end wheel,
+   * and optional selection highlight with rotation indicator.
    * @param {CanvasRenderingContext2D} ctx
+   * @param {boolean} [isSelected=false]
+   * @param {boolean} [isHovered=false]
    */
-  draw(ctx) {
+  draw(ctx, isSelected = false, isHovered = false) {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
 
+    // Selection / hover glow outline
+    if (isSelected || isHovered) {
+      ctx.save();
+      ctx.strokeStyle = isSelected ? "rgba(247, 216, 139, 0.95)" : "rgba(99, 210, 242, 0.65)";
+      ctx.lineWidth = isSelected ? 4 : 2.5;
+      ctx.shadowColor = isSelected ? "#f7d88b" : "#63d2f2";
+      ctx.shadowBlur = isSelected ? 14 : 8;
+      ctx.beginPath();
+      ctx.roundRect(-4, -this.radius - 4, this.length + 8, this.radius * 2 + 8, 9);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Outer translucent housing
     ctx.fillStyle = "rgba(32, 48, 58, 0.56)";
-    ctx.strokeStyle = "#5c7d8c";
+    ctx.strokeStyle = isSelected ? "#f7d88b" : "#5c7d8c";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(0, -this.radius, this.length, this.radius * 2, 6);
@@ -403,6 +454,51 @@ class ArchimedesScrew {
     this.drawDriveWheel(ctx, this.length, 0, this.radius * 0.65);
 
     ctx.restore();
+
+    // Draggable handle indicator at discharge end
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(this.endX, this.endY, isSelected ? 10 : 7.5, 0, Math.PI * 2);
+    ctx.fillStyle = isSelected ? "rgba(247, 216, 139, 0.9)" : isHovered ? "rgba(99, 210, 242, 0.85)" : "rgba(212, 166, 74, 0.65)";
+    ctx.fill();
+    ctx.strokeStyle = "#1c1206";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Rotation angle arc & degree indicator when selected
+    if (isSelected) {
+      const deg = Math.round((-this.angle * 180) / Math.PI);
+      const indicatorRadius = 38;
+      ctx.save();
+      ctx.strokeStyle = "rgba(247, 216, 139, 0.78)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(this.x, this.y);
+      ctx.lineTo(this.x + indicatorRadius + 10, this.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, indicatorRadius, 0, this.angle, this.angle < 0);
+      ctx.stroke();
+
+      ctx.fillStyle = "#140e08";
+      ctx.strokeStyle = "#f7d88b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(this.x - 24, this.y - this.radius - 30, 48, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f7d88b";
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${deg}°`, this.x, this.y - this.radius - 20);
+      ctx.restore();
+    }
   }
 
   /**
@@ -612,6 +708,9 @@ const state = {
   stars: [],
   waterParcels: [],
   screws: [],
+  selectedScrew: null,
+  hoveredScrew: null,
+  isDraggingScrew: false,
 };
 
 /**
@@ -852,10 +951,101 @@ function initGame() {
   initScrews();
   initWaterParcels();
   initMenuUI();
+  initInput();
   handleResize();
   window.addEventListener("resize", handleResize);
 
   state.rafId = requestAnimationFrame(gameLoop);
+}
+
+/**
+ * Converts a mouse event's client coordinates to the 1200x700 canvas coordinate space.
+ * @param {MouseEvent} event
+ * @returns {{x: number, y: number}}
+ */
+function getCanvasMousePos(event) {
+  const rect = state.canvas.getBoundingClientRect();
+  const scaleX = state.canvas.width / rect.width;
+  const scaleY = state.canvas.height / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  };
+}
+
+/**
+ * Finds the topmost screw-pump under the given canvas coordinates.
+ * @param {number} mx
+ * @param {number} my
+ * @returns {ArchimedesScrew|null}
+ */
+function findScrewAt(mx, my) {
+  for (let i = state.screws.length - 1; i >= 0; i -= 1) {
+    if (state.screws[i].hitTest(mx, my)) {
+      return state.screws[i];
+    }
+  }
+  return null;
+}
+
+/**
+ * Wires mouse events for clicking, dragging, and rotating Archimedes screw-pumps.
+ */
+function initInput() {
+  if (!state.canvas) {
+    return;
+  }
+
+  state.canvas.addEventListener("mousedown", (event) => {
+    if (state.screen !== "playing") {
+      return;
+    }
+    const pos = getCanvasMousePos(event);
+    const hit = findScrewAt(pos.x, pos.y);
+    if (hit) {
+      event.preventDefault();
+      state.selectedScrew = hit;
+      state.isDraggingScrew = true;
+      state.canvas.style.cursor = "grabbing";
+      playUiTone(480);
+    } else {
+      state.selectedScrew = null;
+      state.isDraggingScrew = false;
+    }
+  });
+
+  state.canvas.addEventListener("mousemove", (event) => {
+    if (state.screen !== "playing") {
+      state.hoveredScrew = null;
+      state.canvas.style.cursor = "default";
+      return;
+    }
+    const pos = getCanvasMousePos(event);
+
+    // Lock interaction exclusively to the dragged pump to prevent accidental selection
+    if (state.isDraggingScrew && state.selectedScrew) {
+      const angle = Math.atan2(pos.y - state.selectedScrew.y, pos.x - state.selectedScrew.x);
+      state.selectedScrew.setAlignmentAngle(angle);
+      state.canvas.style.cursor = "grabbing";
+      return;
+    }
+
+    const hit = findScrewAt(pos.x, pos.y);
+    state.hoveredScrew = hit;
+    state.canvas.style.cursor = hit ? "grab" : "default";
+  });
+
+  const endDrag = () => {
+    if (state.isDraggingScrew) {
+      state.isDraggingScrew = false;
+      if (state.canvas) {
+        state.canvas.style.cursor = state.hoveredScrew ? "grab" : "default";
+      }
+    }
+  };
+
+  window.addEventListener("mouseup", endDrag);
+  state.canvas.addEventListener("mouseleave", endDrag);
 }
 
 function handleResize() {
@@ -1415,7 +1605,10 @@ function drawCollectionTank(ctx) {
 
 function drawScrews(ctx) {
   for (let i = 0; i < state.screws.length; i += 1) {
-    state.screws[i].draw(ctx);
+    const screw = state.screws[i];
+    const isSelected = state.selectedScrew === screw;
+    const isHovered = !state.isDraggingScrew && state.hoveredScrew === screw;
+    screw.draw(ctx, isSelected, isHovered);
   }
 }
 
