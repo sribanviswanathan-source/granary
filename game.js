@@ -270,6 +270,177 @@ const WORLD = {
 };
 
 /**
+ * Represents a rotating Archimedes screw-pump that lifts nearby water parcels upward.
+ */
+class ArchimedesScrew {
+  /**
+   * @param {{x: number, y: number, endX: number, endY: number, radius?: number, rotationSpeed?: number, liftSpeed?: number, label?: string}} config
+   */
+  constructor({
+    x,
+    y,
+    endX,
+    endY,
+    radius = 18,
+    rotationSpeed = 4.2,
+    liftSpeed = 125,
+    label = "",
+  }) {
+    this.x = x;
+    this.y = y;
+    this.endX = endX;
+    this.endY = endY;
+    this.radius = radius;
+    this.rotationAngle = 0;
+    this.rotationSpeed = rotationSpeed;
+    this.liftSpeed = liftSpeed;
+    this.label = label;
+
+    const dx = endX - x;
+    const dy = endY - y;
+    this.length = Math.hypot(dx, dy) || 1;
+    this.ux = dx / this.length;
+    this.uy = dy / this.length;
+    this.angle = Math.atan2(dy, dx);
+  }
+
+  /**
+   * Advances the screw's circular rotation angle.
+   * @param {number} deltaTime
+   */
+  update(deltaTime) {
+    this.rotationAngle = (this.rotationAngle + this.rotationSpeed * deltaTime) % (Math.PI * 2);
+  }
+
+  /**
+   * Checks if a water parcel is near the screw corridor and lifts it upward.
+   * @param {WaterParcel} parcel
+   * @param {number} deltaTime
+   * @returns {boolean} true if the screw is actively lifting the parcel
+   */
+  interactWithParcel(parcel, deltaTime) {
+    const px = parcel.x - this.x;
+    const py = parcel.y - this.y;
+
+    // Projection along the screw axis
+    const along = px * this.ux + py * this.uy;
+    if (along < -parcel.radius * 1.4 || along > this.length + parcel.radius * 0.4) {
+      return false;
+    }
+
+    // Perpendicular distance from central shaft
+    const perp = -px * this.uy + py * this.ux;
+    const captureRadius = this.radius + parcel.radius * 1.25;
+    if (Math.abs(perp) > captureRadius) {
+      return false;
+    }
+
+    // Pull gently toward the spiral trough and propel upward toward higher channel
+    const speedFactor = Math.max(0.2, Math.abs(this.rotationSpeed) / 4.2);
+    const lift = this.liftSpeed * speedFactor;
+    parcel.vx = this.ux * lift;
+    parcel.vy = this.uy * lift;
+
+    // Gently center the parcel along the screw axis
+    const pull = Math.min(1, deltaTime * 8);
+    parcel.x -= -this.uy * perp * pull;
+    parcel.y -= this.ux * perp * pull;
+    parcel.inScrew = true;
+    return true;
+  }
+
+  /**
+   * Draws the translucent trough, central shaft, animated spiral blades, and rotating end wheel.
+   * @param {CanvasRenderingContext2D} ctx
+   */
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Outer translucent housing
+    ctx.fillStyle = "rgba(32, 48, 58, 0.56)";
+    ctx.strokeStyle = "#5c7d8c";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(0, -this.radius, this.length, this.radius * 2, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Animated spiral blades wrapping around central shaft
+    const turns = Math.max(4, Math.floor(this.length / 26));
+    const phaseShift = (this.rotationAngle / (Math.PI * 2)) * (this.length / turns);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(2, -this.radius + 2, this.length - 4, this.radius * 2 - 4);
+    ctx.clip();
+
+    ctx.strokeStyle = "#d9b052";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let sx = -26; sx <= this.length + 26; sx += 4) {
+      const waveY = Math.sin(((sx - phaseShift) / (this.length / turns)) * Math.PI * 2) * (this.radius - 4);
+      if (sx === -26) {
+        ctx.moveTo(sx, waveY);
+      } else {
+        ctx.lineTo(sx, waveY);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Central metallic shaft
+    const shaftGrad = ctx.createLinearGradient(0, -5, 0, 5);
+    shaftGrad.addColorStop(0, "#8ea1a8");
+    shaftGrad.addColorStop(0.5, "#dbe4e8");
+    shaftGrad.addColorStop(1, "#4c5b61");
+    ctx.fillStyle = shaftGrad;
+    ctx.fillRect(-6, -4.5, this.length + 12, 9);
+
+    // Circular rotation crank wheel at the lower intake end
+    this.drawDriveWheel(ctx, 0, 0, this.radius + 3);
+    // Small bearing cap at discharge end
+    this.drawDriveWheel(ctx, this.length, 0, this.radius * 0.65);
+
+    ctx.restore();
+  }
+
+  /**
+   * Draws a circular rotating gear/wheel to visualize rotationAngle.
+   */
+  drawDriveWheel(ctx, cx, cy, r) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.rotationAngle);
+
+    ctx.fillStyle = "#5c4328";
+    ctx.strokeStyle = "#d4a64a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rotating spokes
+    ctx.strokeStyle = "#f0cf82";
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i += 1) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(r * 0.56, 0);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#2b1d12";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+/**
  * Represents a single animated blue water parcel subject to gravity and bounds.
  */
 class WaterParcel {
@@ -288,6 +459,7 @@ class WaterParcel {
     this.vx = vx;
     this.vy = vy;
     this.gravity = gravity;
+    this.inScrew = false;
     this.phase = Math.random() * Math.PI * 2;
   }
 
@@ -297,12 +469,17 @@ class WaterParcel {
    * @param {object} [tank]
    */
   update(deltaTime, tank = null) {
-    this.vy += this.gravity * deltaTime;
+    if (!this.inScrew) {
+      this.vy += this.gravity * deltaTime;
+      // Gentle damping for calm settling
+      this.vx *= 0.992;
+    }
+
     this.x += this.vx * deltaTime;
     this.y += this.vy * deltaTime;
 
-    // Air / water drag for calm settling
-    this.vx *= 0.992;
+    // Reset flag; will be set again by any screw interacting on the next frame
+    this.inScrew = false;
 
     // Game canvas outer boundary constraints
     const minX = this.radius;
@@ -326,23 +503,25 @@ class WaterParcel {
       this.vy = -Math.abs(this.vy) * 0.35;
     }
 
-    // Keep parcel inside the collection tank when present
-    if (tank) {
+    // Keep parcel inside the collection tank only while it sits inside the tank's vertical span
+    if (tank && this.y >= tank.y) {
       const tLeft = tank.x + tank.wallThickness + this.radius;
       const tRight = tank.x + tank.width - tank.wallThickness - this.radius;
       const tBottom = tank.y + tank.height - tank.wallThickness - this.radius;
 
-      if (this.x < tLeft) {
-        this.x = tLeft;
-        this.vx = Math.abs(this.vx) * 0.45;
-      } else if (this.x > tRight) {
-        this.x = tRight;
-        this.vx = -Math.abs(this.vx) * 0.45;
-      }
+      if (this.x >= tank.x && this.x <= tank.x + tank.width) {
+        if (this.x < tLeft) {
+          this.x = tLeft;
+          this.vx = Math.abs(this.vx) * 0.45;
+        } else if (this.x > tRight) {
+          this.x = tRight;
+          this.vx = -Math.abs(this.vx) * 0.45;
+        }
 
-      if (this.y > tBottom) {
-        this.y = tBottom;
-        this.vy = Math.abs(this.vy) > 18 ? -Math.abs(this.vy) * 0.32 : 0;
+        if (this.y > tBottom) {
+          this.y = tBottom;
+          this.vy = Math.abs(this.vy) > 18 ? -Math.abs(this.vy) * 0.32 : 0;
+        }
       }
     }
   }
@@ -432,7 +611,46 @@ const state = {
   particles: [],
   stars: [],
   waterParcels: [],
+  screws: [],
 };
+
+/**
+ * Initializes three Archimedes screw-pumps at different heights along the channels.
+ */
+function initScrews() {
+  state.screws = [
+    new ArchimedesScrew({
+      x: 162,
+      y: 556,
+      endX: 295,
+      endY: 468,
+      radius: 17,
+      rotationSpeed: 4.4,
+      liftSpeed: 120,
+      label: "LOWER PUMP",
+    }),
+    new ArchimedesScrew({
+      x: 345,
+      y: 470,
+      endX: 465,
+      endY: 364,
+      radius: 17,
+      rotationSpeed: 5.0,
+      liftSpeed: 132,
+      label: "MID PUMP",
+    }),
+    new ArchimedesScrew({
+      x: 505,
+      y: 364,
+      endX: 645,
+      endY: 256,
+      radius: 18,
+      rotationSpeed: 5.6,
+      liftSpeed: 140,
+      label: "UPPER PUMP",
+    }),
+  ];
+}
 
 /**
  * Spawns five blue water parcels inside the bottom-left collection tank.
@@ -631,6 +849,7 @@ function initGame() {
   state.lastTimestamp = performance.now();
 
   initDecorData();
+  initScrews();
   initWaterParcels();
   initMenuUI();
   handleResize();
@@ -681,8 +900,18 @@ function update(deltaTime) {
     }
   }
 
+  for (let i = 0; i < state.screws.length; i += 1) {
+    state.screws[i].update(deltaTime);
+  }
+
   for (let i = 0; i < state.waterParcels.length; i += 1) {
-    state.waterParcels[i].update(deltaTime, WORLD.collectionTank);
+    const parcel = state.waterParcels[i];
+    for (let j = 0; j < state.screws.length; j += 1) {
+      if (state.screws[j].interactWithParcel(parcel, deltaTime)) {
+        break;
+      }
+    }
+    parcel.update(deltaTime, WORLD.collectionTank);
   }
 }
 
@@ -699,6 +928,7 @@ function render(ctx) {
   drawPlatforms(ctx);
   drawCisternTanks(ctx);
   drawCollectionTank(ctx);
+  drawScrews(ctx);
   drawWaterParcels(ctx);
   drawEnvironmentDetails(ctx);
   drawAmbientParticles(ctx);
@@ -1183,6 +1413,12 @@ function drawCollectionTank(ctx) {
   ctx.restore();
 }
 
+function drawScrews(ctx) {
+  for (let i = 0; i < state.screws.length; i += 1) {
+    state.screws[i].draw(ctx);
+  }
+}
+
 function drawWaterParcels(ctx) {
   for (let i = 0; i < state.waterParcels.length; i += 1) {
     state.waterParcels[i].draw(ctx, state.elapsedTime);
@@ -1251,8 +1487,9 @@ function stopGame() {
   window.removeEventListener("resize", handleResize);
 }
 
-// Expose world definitions, WaterParcel class, and collision helper for future gameplay modules.
+// Expose world definitions, classes, and collision helper for future gameplay modules.
 window.GRANARY_WORLD = WORLD;
+window.ArchimedesScrew = ArchimedesScrew;
 window.WaterParcel = WaterParcel;
 window.getSolidCollisions = getSolidCollisions;
 
