@@ -510,6 +510,7 @@ class AngledBumper {
       spawnBounceRipple(closestX, closestY);
       if (Math.abs(vn) > 60) {
         spawnSplash(closestX, closestY, 6);
+        playBumperSound(this.material);
       }
       return true;
     }
@@ -1503,6 +1504,26 @@ function playUiTone(frequency = 520) {
   }
 }
 
+let lastPumpToneTime = 0;
+
+function playPumpSound() {
+  const now = performance.now();
+  if (now - lastPumpToneTime < 140) {
+    return;
+  }
+  lastPumpToneTime = now;
+  playUiTone(290);
+}
+
+function playBumperSound(material) {
+  playUiTone(material === "metal" ? 640 : 380);
+}
+
+function playDeliverySound() {
+  playUiTone(720);
+  setTimeout(() => playUiTone(920), 75);
+}
+
 /**
  * Binds DOM buttons for the main menu and instructions modal.
  */
@@ -1876,6 +1897,7 @@ function initInput() {
     if (state.isDraggingScrew && state.selectedScrew) {
       const angle = Math.atan2(pos.y - state.selectedScrew.y, pos.x - state.selectedScrew.x);
       state.selectedScrew.setAlignmentAngle(angle);
+      playPumpSound();
       state.canvas.style.cursor = "grabbing";
       return;
     }
@@ -2098,8 +2120,9 @@ function update(deltaTime) {
     if (delivered) {
       state.deliveredCount += 1;
       state.score += 150;
-      spawnSplash(parcel.x, parcel.y, 10);
-      playUiTone(720);
+      spawnSplash(parcel.x, parcel.y, 14);
+      spawnBounceRipple(parcel.x, parcel.y);
+      playDeliverySound();
       // Remove delivered parcel
       state.waterParcels.splice(i, 1);
       i -= 1;
